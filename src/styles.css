@@ -633,3 +633,4 @@ a.tip-link{text-decoration:none;display:inline-block}
 .cmpf-diff summary{cursor:pointer;font-size:13px;font-weight:800;color:#5b2a86;padding:4px 0}.cmpf-diff[open]{display:flex;flex-direction:column;gap:6px}
 .cmpf-global{background:#fff;border:2px solid #8e4fc2;border-radius:18px;padding:14px 16px;margin-bottom:14px;display:flex;flex-direction:column;gap:8px}
 .cmp-link{align-self:flex-start;display:inline-flex;align-items:center;min-height:36px;margin-top:2px;padding:6px 12px;border-radius:10px;background:#f1e9f8;color:#5b2a86;font-size:13px;font-weight:800;text-decoration:none}
+.cmp-notice{display:flex;flex-direction:column;gap:3px;background:#fff6db;border:1px solid #f0d98a;border-radius:10px;padding:8px 10px;font-size:13px;color:#6b520c;margin-top:4px}.cmp-notice strong{font-size:12px}

@@ -7395,9 +7395,10 @@ const COMPETITOR_PRODUCT_ROWS = [
   ['bode-bacillol-af','bode','Bacillol® AF','surface','Alkoholische Schnelldesinfektion','450 mg/g Propan-1-ol, 250 mg/g Propan-2-ol, 47 mg/g Ethanol',['bakterizid','levurozid','fungizid','tuberkulozid','mykobakterizid','begrenzt','plus']],
   ['bode-bacillol-30-foam','bode','Bacillol® 30 Sensitive Foam','surface','Gering-alkoholische Schnelldesinfektion (Schaum)','140 mg/g Ethanol, 100 mg/g Propan-2-ol, 60 mg/g Propan-1-ol',['bakterizid','levurozid','tuberkulozid','mykobakterizid','begrenzt','plus']],
   ['bode-bacillol-af-tissues','bode','Bacillol® AF Tissues','surface','Alkoholische Desinfektionstücher','Tränklösung Bacillol® AF',['bakterizid','levurozid','fungizid','tuberkulozid','mykobakterizid','begrenzt','plus']],
+  ['bode-bacillol-tissues','bode','Bacillol® Tissues','surface','Alkoholische Desinfektionstücher','Tränklösung Bacillol® AF',['bakterizid','levurozid','fungizid','tuberkulozid','mykobakterizid','begrenzt','plus']],
   ['bode-bacillol-30-tissues','bode','Bacillol® 30 Sensitive Green Tissues','surface','Gering-alkoholische Desinfektionstücher','Tränklösung Bacillol® 30 Sensitive Foam',['bakterizid','levurozid','tuberkulozid','mykobakterizid','begrenzt','plus']],
   ['bode-bacillol-zero','bode','Bacillol® Zero Tissues','surface','Alkoholfreie Desinfektionstücher','5 mg/g Weinsäure, 5 mg/g Natriumbenzoat',['bakterizid','levurozid','tuberkulozid','mykobakterizid','begrenzt','plus','viruzid']],
-  ['bode-mikrobac-tissues','bode','Mikrobac® Tissues','surface','Alkoholfreie Desinfektionstücher','4 mg/g Benzalkoniumchlorid, 4 mg/g DDAC (QAV)',['bakterizid','levurozid','begrenzt','noro']],
+  ['bode-mikrobac-tissues','bode','Mikrobac® Tissues / XXL','surface','Alkoholfreie Desinfektionstücher','4 mg/g Benzalkoniumchlorid, 4 mg/g DDAC (QAV)',['bakterizid','levurozid','begrenzt','noro']],
   ['bode-mikrobac-virucidal','bode','Mikrobac® Virucidal Tissues','surface','Alkoholfreie Desinfektionstücher','2,45 mg/g Benzalkoniumchlorid, 2,45 mg/g DDAC (QAV)',['bakterizid','levurozid','fungizid','begrenzt','plus','viruzid']],
   ['bode-kohrsolin-ff','bode','Kohrsolin® FF','surface','Flächendesinfektion – Konzentrat (Aldehyd)','50 mg/g Glutaral, 30 mg/g Benzalkoniumchlorid, 30 mg/g DDAC',['bakterizid','levurozid','begrenzt','plus','viruzid']],
   ['bode-mikrobac-forte','bode','Mikrobac® forte','surface','Flächendesinfektion – Konzentrat (aldehydfrei)','199 mg/g Benzalkoniumchlorid, 50 mg/g N-(3-Aminopropyl)-N-dodecylpropan-1,3-diamin',['bakterizid','levurozid','begrenzt','plus']],
@@ -7470,7 +7471,7 @@ const COMPETITOR_PRODUCTS = Object.fromEntries(COMPETITOR_PRODUCT_ROWS.map(([key
 // Zuordnung: unser Produkt → [Wettbewerbsprodukt, Stufe] mit d = direktes Äquivalent
 // (gleiche Produktart + vergleichbare Wirkstoffbasis), a = ähnliche Anwendung.
 const _ALC_SURFACE = [['sch-mikrozid-af-liquid','d'],['bode-bacillol-af','d'],['bb-meliseptol','d'],['eco-incidin-liquid','d'],['sch-mikrozid-universal-liquid','a'],['bode-bacillol-30-foam','a'],['bb-meliseptol-rapid','a'],['bb-meliseptol-foam-pure','a']];
-const _ALC_WIPES = [['sch-mikrozid-af-wipes','d'],['bode-bacillol-af-tissues','d'],['bb-meliseptol-hbv-tuecher','d'],['eco-incidin-alcohol-wipe','d'],['sch-mikrozid-universal-wipes','a'],['bode-bacillol-30-tissues','a'],['bb-meliseptol-wipes-sensitive','a']];
+const _ALC_WIPES = [['sch-mikrozid-af-wipes','d'],['bode-bacillol-af-tissues','d'],['bode-bacillol-tissues','d'],['bb-meliseptol-hbv-tuecher','d'],['eco-incidin-alcohol-wipe','d'],['sch-mikrozid-universal-wipes','a'],['bode-bacillol-30-tissues','a'],['bb-meliseptol-wipes-sensitive','a']];
 const _QAV_WIPES = [['sch-mikrozid-sensitive-wipes','d'],['bode-mikrobac-tissues','d'],['bb-meliseptol-wipes-ultra','d'],['bode-bacillol-zero','a']];
 const _QAV_WIPES_VIRUZID = [['bode-mikrobac-virucidal','d'],['bb-meliseptol-wipes-ultra','d'],['bode-bacillol-zero','d'],['sch-mikrozid-sensitive-wipes','a'],['bode-mikrobac-tissues','a']];
 const _OXY_WIPES = [['eco-incidin-oxywipe-s','d'],['sch-mikrozid-paaplus-wipes','d'],['bb-meliseptol-wipes-ultra','a'],['bode-bacillol-zero','a']];
@@ -7569,6 +7570,19 @@ const COMPETITOR_EQUIV = {
   'thermo-clear': [['bb-helimatic-latriniser','d']],
   'thermo-alka-clear': [['bb-helimatic-latriniser','a']]
 };
+// Hinweise aus Hersteller-Mitteilungen (vom Außendienst weitergegeben, nicht öffentlich verifiziert).
+// food = Auslobung für den Lebensmittelbereich entfällt; dose = Wirksamkeit nur unter verschärften Bedingungen.
+const COMPETITOR_NOTICE_FOOD = 'Regulatorische Statusänderung angekündigt: Nach Neubewertung werden die Normen EN 13697, EN 1276 und EN 1650 für den Lebensmittelbereich nicht mehr ausgelobt.';
+const COMPETITOR_NOTICES = {
+  'bode-mikrobac-tissues': { source:'BODE/HARTMANN', date:'11/2026', type:'food', text: COMPETITOR_NOTICE_FOOD },
+  'bode-mikrobac-virucidal': { source:'BODE/HARTMANN', date:'11/2026', type:'food', text: COMPETITOR_NOTICE_FOOD },
+  'bode-bacillol-zero': { source:'BODE/HARTMANN', date:'11/2026', type:'food', text: COMPETITOR_NOTICE_FOOD },
+  'bode-bacillol-tissues': { source:'BODE/HARTMANN', date:'11/2026', type:'dose', text:'Wirksamkeitsangaben aktualisiert: für alle relevanten Zielorganismen 5 Min. Einwirkzeit bei hoher Belastung und nur bei Verwendung von zwei übereinandergelegten Tüchern.' }
+};
+function competitorNoticeHtml(c) {
+  const n = COMPETITOR_NOTICES[c.key];
+  return n ? `<div class="cmp-notice"><strong>⚠ Hinweis von ${escapeHtml(n.source)} (${escapeHtml(n.date)})</strong><span>${escapeHtml(n.text)}</span></div>` : '';
+}
 const COMPETITOR_LEVEL_LABEL = { d:'Direktes Äquivalent', a:'Ähnliche Anwendung' };
 // Link zur Herstellerseite: direkte Produktseite (deutscher Webauftritt, sonst internationaler
 // Katalog des Herstellers; geprüft 11/2026). Nur wo keine Produktseite auffindbar war, öffnet eine
@@ -7633,6 +7647,7 @@ const COMPETITOR_DIRECT_URLS = {
   'bode-baktolan-vital':'https://www.hartmann.info/de-de/produkte/desinfektion-und-hygiene/haut/spezialprodukte-haut/baktolan®-vital',
   'bode-bacillol-af':'https://www.hartmann.info/de-de/produkte/desinfektion-und-hygiene/fläche/flächendesinfektion-gebrauchsfertige-lösungen/bacillol®-af',
   'bode-bacillol-30-foam':'https://www.hartmann.info/de-de/produkte/desinfektion-und-hygiene/fläche/flächendesinfektion-gebrauchsfertige-lösungen/bacillol®-30-sensitive-foam',
+  'bode-bacillol-tissues':'https://www.hartmann.info/de-de/produkte/desinfektion-und-hygiene/fläche/flächendesinfektion-vorgetränkte-tücher/bacillol®-tissues',
   'bode-bacillol-af-tissues':'https://www.hartmann.info/de-de/produkte/desinfektion-und-hygiene/fläche/flächendesinfektion-vorgetränkte-tücher/bacillol®-af-tissues',
   'bode-bacillol-30-tissues':'https://www.hartmann.info/de-de/produkte/desinfektion-und-hygiene/fläche/flächendesinfektion-vorgetränkte-tücher/bacillol®-30-sensitive-green-tissues',
   'bode-bacillol-zero':'https://www.hartmann.info/de-de/produkte/desinfektion-und-hygiene/fläche/flächendesinfektion-vorgetränkte-tücher/bacillol®-zero-tissues',
@@ -7740,6 +7755,9 @@ function competitorDiff(p, c) {
   } else if (!c.tags.length && ours.size) {
     lines.push({ cls:'same', text:'Wirkspektrum des Wettbewerbers nicht öffentlich angegeben' });
   }
+  const notice = COMPETITOR_NOTICES[c.key];
+  if (notice && notice.type === 'food') lines.push({ cls: isHaccp(p) ? 'plus' : 'same', text: isHaccp(p) ? `${p.name} ist für den Lebensmittelbereich (HACCP) geeignet – beim Wettbewerber entfällt diese Auslobung` : 'Wettbewerber verliert die Auslobung für den Lebensmittelbereich (EN 13697, EN 1276, EN 1650)' });
+  if (notice && notice.type === 'dose') lines.push({ cls:'plus', text:'Wettbewerber: Wirksamkeit nur mit 5 Min. Einwirkzeit (hohe Belastung) und zwei Tüchern übereinander – höherer Tuchverbrauch und längere Wartezeit' });
   const sa = competitorSubstances(p.ingredients), sb = competitorSubstances(c.wirkstoff);
   if (sa.length && sb.length) {
     const same = sa.filter(x => sb.includes(x));
@@ -7763,6 +7781,7 @@ function competitorCardHtml(c, p, level) {
     <div class="cmp-row"><b>Wirkstoff</b><span>${escapeHtml(c.wirkstoff || 'nicht angegeben')}</span></div>
     <div class="cmp-row"><b>Wirkspektrum</b><div class="ws-chips">${competitorTagsHtml(c.tags)}</div></div>
     ${c.extra ? `<small class="cmp-extra">${escapeHtml(c.extra)}</small>` : ''}
+    ${competitorNoticeHtml(c)}
     ${diff.length ? `<ul class="cmp-diff">${diff.map(d => `<li class="${d.cls}">${escapeHtml(d.text)}</li>`).join('')}</ul>` : ''}
     ${competitorLinkHtml(c)}
   </div>`;
@@ -7810,7 +7829,7 @@ function competitorResultHtml(c) {
   const top = direct[0] || similar[0];
   const diff = top ? competitorDiff(top.p, c) : [];
   return `<div class="cmpf-result">
-    <div class="cmpf-from"><span class="cmp-company">${escapeHtml(competitorCompany(c.company).short)}</span><strong>${escapeHtml(c.name)}</strong><small>${escapeHtml(c.kind)}</small>${competitorLinkHtml(c)}</div>
+    <div class="cmpf-from"><span class="cmp-company">${escapeHtml(competitorCompany(c.company).short)}</span><strong>${escapeHtml(c.name)}</strong><small>${escapeHtml(c.kind)}</small>${competitorNoticeHtml(c)}${competitorLinkHtml(c)}</div>
     <div class="cmpf-arrow">↓ Dr. Schumacher</div>
     ${ours.length ? `
       ${direct.map(o => `<button type="button" class="cmpf-our direct" data-product="${o.p.id}"><span><strong>${escapeHtml(o.p.name)}</strong><small>Direktes Äquivalent · ${escapeHtml(o.p.kind)}</small></span><b>›</b></button>`).join('')}

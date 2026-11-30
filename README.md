@@ -175,3 +175,4 @@ Alle Besuchsdaten bleiben lokal im Browser. Für eine unternehmensweite Nutzung 
 - Wettbewerbsvergleich schlägt die recherchierten Äquivalente zuerst vor
 - Nur Rolle Außendienst, im Kunden-/Messemodus ausgeblendet; Daten aus öffentlichen Herstellerangaben, Stand 11/2026, ohne Gewähr
 - Bei jedem Wettbewerbsprodukt Link direkt zur Produktseite des Herstellers (119 von 126, geprüft 11/2026; deutscher Webauftritt bzw. internationaler Herstellerkatalog). Übrige 7: auf die Hersteller-Website beschränkte Suche. Keine Herstellerbilder in der App (Urheberrecht).
+- Hersteller-Hinweise (BODE/HARTMANN, 11/2026): Statusänderung Lebensmittelbereich bei Mikrobac Tissues/XXL, Mikrobac Virucidal Tissues, Bacillol Zero Tissues; geänderte Wirksamkeitsbedingungen bei Bacillol Tissues – in Karten, Suche und Vergleich angezeigt
