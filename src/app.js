@@ -177,7 +177,7 @@ const PRODUCT_DOCS = {
   'cleanisept-wipes-maxi': {pif:'https://assets.schumacher-online.com/v1/public/products/100042/assets/pif/de-DE',sdb:'https://assets.schumacher-online.com/v1/public/products/100042/assets/sdb/de-DE',ba:'https://assets.schumacher-online.com/v1/public/products/100042/assets/ba/de-DE'},
   'descosept-spezial-wipes': {pif:'https://assets.schumacher-online.com/v1/public/products/100049/assets/pif/de-DE',sdb:'https://assets.schumacher-online.com/v1/public/products/100049/assets/sdb/de-DE',ba:'https://assets.schumacher-online.com/v1/public/products/100049/assets/ba/de-DE'},
   'descoderm-pads': {pif:'https://assets.schumacher-online.com/v1/public/products/100043/assets/pif/de-DE',sdb:'https://assets.schumacher-online.com/v1/public/products/100043/assets/sdb/de-DE',ba:'https://assets.schumacher-online.com/v1/public/products/100043/assets/ba/de-DE'},
-  'descosept-sensitive-wipes': {pif:'https://assets.schumacher-online.com/v1/public/products/100047/assets/pif/de-DE',sdb:'https://assets.schumacher-online.com/v1/public/products/100047/assets/sdb/de-DE',ba:'https://assets.schumacher-online.com/v1/public/products/100047/assets/ba/de-DE'},
+  'descosept-sensitive-wipes': {pif:'https://assets.schumacher-online.com/v1/public/products/100047/assets/pif/de-DE',sdb:'https://assets.schumacher-online.com/v1/public/articles/00-323DS-T060/assets/sdb/de-DE',ba:'https://assets.schumacher-online.com/v1/public/articles/00-323DS-T060/assets/ba/de-DE',bySize:{'100 Tücher':{sdb:'https://assets.schumacher-online.com/v1/public/articles/00-323DS-T100/assets/sdb/de-DE',ba:'https://assets.schumacher-online.com/v1/public/articles/00-323DS-T100/assets/ba/de-DE'}}},
   'descosept-sensitive-wipes-xl': {pif:'https://assets.schumacher-online.com/v1/public/products/100048/assets/pif/de-DE',sdb:'https://assets.schumacher-online.com/v1/public/products/100048/assets/sdb/de-DE',ba:'https://assets.schumacher-online.com/v1/public/products/100048/assets/ba/de-DE'},
   'descosept-pur-wipes-rtu': {pif:'https://assets.schumacher-online.com/v1/public/products/100046/assets/pif/de-DE',sdb:'https://assets.schumacher-online.com/v1/public/products/100046/assets/sdb/de-DE',ba:'https://assets.schumacher-online.com/v1/public/products/100046/assets/ba/de-DE'},
   'cleanisept-wipes-forte': {pif:'https://assets.schumacher-online.com/v1/public/products/100040/assets/pif/de-DE',sdb:'https://assets.schumacher-online.com/v1/public/products/100040/assets/sdb/de-DE',ba:'https://assets.schumacher-online.com/v1/public/products/100040/assets/ba/de-DE'},
@@ -6623,9 +6623,12 @@ function dispenserFitHtml(p) {
   const vbNote = groups.some(g => g[2] === 'vb') ? 'Der Vacu-Bag ist mit kurzem oder langem Pumpenauslass erhältlich – je nach vorhandenem Spender wählen, bei Unsicherheit den Innendienst fragen. ' : '';
   return `<details class="ez-box" data-ez="fit" ${state.fitOpen ? 'open' : ''}><summary>🔌 Passt in diese Wandspender</summary>${body}<p class="ez-note">${vbNote}${src}Weitere Spender: Angabe nur, wenn in der Produktinformation genannt.</p></details>`;
 }
-function productDocUrl(product, kind) {
+// Manche Unterlagen (SDB, BA) gibt es je Gebinde: bySize enthält dann die Links je Größe.
+function productDocUrl(product, kind, size) {
   const docs = PRODUCT_DOCS[product.id];
-  return (docs && docs[kind]) || null;
+  if (!docs) return null;
+  const sz = size || (state.selected === product.id && state.size) || null;
+  return (sz && docs.bySize && docs.bySize[sz] && docs.bySize[sz][kind]) || docs[kind] || null;
 }
 function factText(f) { return typeof f === 'string' ? f : f.text; }
 // Ein paar Produktvorteile sind nur für eine bestimmte Branche relevant (z. B. Wirksamkeit
