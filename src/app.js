@@ -6153,6 +6153,14 @@ function productSpektrum(p) {
 }
 // Wichtige Produktinformationen (hervorgehoben oben auf der Produktseite).
 const PRODUCT_HIGHLIGHTS = {
+  'decontaman-pre-soft': {
+    eyebrow: 'Mehrwert · Pflegeheime',
+    titel: 'Speziell für Pflegeheime – antimikrobielle Waschung mit CHG',
+    text: 'DECONTAMAN PRE SOFT ist speziell für Pflegeheime konzipiert, um eine antimikrobielle Waschung vorzunehmen – geeignet für Dekontamination und Desinfektion. Im Fokus steht der Wirkstoff Chlorhexidindigluconat (CHG): weltweit akzeptiert und wissenschaftlich anerkannt.',
+    infoTitel: 'Wie wirkt CHG?',
+    infoOpen: true,
+    info: 'Positiv geladene CHG-Moleküle binden sich an die Proteine im menschlichen Gewebe. Die Moleküle werden nach und nach wieder freigesetzt – so bietet CHG einen lang anhaltenden antimikrobiellen Schutz (Remanenzwirkung).'
+  },
   'aseptoman-forte': {
     titel: 'Fungizid in nur 30 Sekunden',
     text: 'Durch eine neue Testung konnte die Einwirkzeit für die fungizide Wirksamkeit von 90 auf 30 Sekunden reduziert werden. Damit wird die fungizide Wirksamkeit bereits innerhalb der regulären Einwirkzeit der hygienischen Händedesinfektion erreicht. ASEPTOMAN® FORTE ist seit jeher unser Produkt der Wahl, wenn es um eine nachgewiesene fungizide Wirksamkeit von Händedesinfektionsmitteln geht.',
@@ -6168,7 +6176,7 @@ function discontinuedNoticeHtml(p) {
 function productHighlightHtml(p) {
   const h = PRODUCT_HIGHLIGHTS[p.id];
   if (!h) return '';
-  return `<div class="product-highlight"><span class="eyebrow">Wichtige Information</span><strong>${escapeHtml(h.titel)}</strong><p>${escapeHtml(h.text)}</p>${h.info ? `<details><summary>Levurozid oder fungizid – was ist der Unterschied?</summary><p>${escapeHtml(h.info)}</p></details>` : ''}</div>`;
+  return `<div class="product-highlight"><span class="eyebrow">${escapeHtml(h.eyebrow || 'Wichtige Information')}</span><strong>${escapeHtml(h.titel)}</strong><p>${escapeHtml(h.text)}</p>${h.info ? `<details${h.infoOpen ? ' open' : ''}><summary>${escapeHtml(h.infoTitel || 'Levurozid oder fungizid – was ist der Unterschied?')}</summary><p>${escapeHtml(h.info)}</p></details>` : ''}</div>`;
 }
 function wirkspektrumChipsHtml(p, selected) {
   const all = productSpektrum(p);
