@@ -6243,6 +6243,14 @@ const DISPENSER_PRODUCTS = ['ak-plus-500-wandspender','ak-plus-1000-wandspender'
 // Wächst nach und nach mit der Erfahrung im Alltag: einfach einen weiteren Eintrag unter der
 // Produkt-ID ergänzen. verweise = Produkt-IDs, die als Querverweis-Button unter dem Tipp erscheinen.
 const PRODUCT_TIPS = {
+  'decontaman-pre-soft': [{
+    typen: ['klinik'],
+    branche: 'Krankenhaus / Klinik',
+    titel: 'Argument Kaiserschnitt: vorher mit DECONTAMAN PRE SOFT waschen',
+    text: 'Steht ein Kaiserschnitt an, sollten sich Frauen vor dem Eingriff mit DECONTAMAN PRE SOFT waschen. Die präoperative antimikrobielle Ganzkörperwaschung mit Chlorhexidin (CHG) reinigt und dekontaminiert die Haut – CHG bindet an die Haut und bietet einen anhaltenden antimikrobiellen Schutz. Anwendung gemäß Produktinformation; nicht bei bekannter Chlorhexidin-Unverträglichkeit oder auf verletzter Haut anwenden.',
+    verweise: [],
+    links: [{label: 'DECONTAMAN PRE SOFT – Produktseite', url: 'https://www.schumacher-online.com/de/product/details/100099'}]
+  }],
   'pureclean-pro-wipes': [{
     typen: ['rettung', 'feuerwehr'],
     branche: 'Rettungswache / Feuerwehr',
@@ -6462,7 +6470,7 @@ function testphaseScreen() {
   </main>`;
 }
 // Alle Tipps der aktuellen Branche auf einen Blick (Button oben im Menü, nur Rettungswache/Rettungsdienst und Feuerwehr).
-function tippsBrancheAktiv() { const t = brancheTyp(state.aktBranche); return t === 'rettung' || t === 'feuerwehr'; }
+function tippsBrancheAktiv() { const t = brancheTyp(state.aktBranche); return !!t && Object.values(PRODUCT_TIPS).some(list => list.some(x => x.typen && x.typen.includes(t))); }
 function allTipsForBranche() {
   const typ = brancheTyp(state.aktBranche);
   const out = [];
