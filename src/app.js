@@ -6002,7 +6002,7 @@ const EINWIRKZEITEN = {
   "decontaman-pre-cap": [["Levurozid (C. albicans)","3 Min.",0],["Desinfizierende Haarwäsche","5 Min.",0],["Bakterizid","5 Min.",0]],
   "decontaman-pre-wash": [["Hygienische Händewaschung","30 Sek.",0],["Begrenzt viruzid","30 Sek.",0],["Bakterizid","15 Sek.",1],["Levurozid (C. albicans)","30 Sek.",1]],
   "decontaman-pre-soft": [["Hygienische Händewaschung (VAH/EN 1499, EN 13727, EN 13624)","60 Sek.",0],["Begrenzt viruzid (EN 14476, hohe Belastung)","30 Sek.",0],["Bakterizid (EN 13727, hohe Belastung)","30 Sek.",1],["Levurozid (C. albicans, EN 13624, hohe Belastung)","60 Sek.",1]],
-  "decontaman-pre-wipes": [["Levurozid (C. albicans)","3 Min.",0],["Desinfizierende Patientenwaschung","5 Min.",0],["Bakterizid","5 Min.",0]],
+  "decontaman-pre-wipes": [["Bakterizid (EN 13727)","60 Sek.",0],["Levurozid (C. albicans)","3 Min.",0],["Desinfizierende Patientenwaschung","5 Min.",0]],
   "desco-bohrerbad": [["Bakterizid, levurozid","1 Min.",0],["Begrenzt viruzid","1 Min.",0],["Tuberkulozid (M. terrae)","5 Min.",0]],
   "descoderm": [["Begrenzt viruzid RKI/DVV","30 Sek.",0],["Mykobakterizid (M. avium und M. terrae)","30 Sek.",0],["Hygienische Händedesinfektion","30 Sek.",0],["Chirurgische Händedesinfektion","1,5 Min.",0],["Wirksam gegen Rotaviren","15 Sek.",1],["Tuberkulozid (M. terrae)","15 Sek.",1],["Bakterizid","15 Sek.",1],["Levurozid (Candida albicans)","15 Sek.",1],["Wirksam gegen Noroviren (MNV)","1 Min.",1]],
   "descoderm-pads": [["Tuberkulozid (M. terrae)","15 Sek.",0],["Begrenzt viruzid","15 Sek.",0],["Mykobakterizid (M. avium und M. terrae)","30 Sek.",0],["Oberflächendesinfektion","1 Min.",0],["Bakterizid","15 Sek.",1],["Levurozid (Candida albicans)","1 Min.",1]],
