@@ -1253,12 +1253,15 @@ function productsScreen() {
   const list = PRODUCTS.filter(p =>
     (state.category === 'all' || p.category === state.category) &&
     matchesQuery(`${p.name} ${p.kind} ${p.sku}`, state.query) &&
-    (state.spectrum === 'all' || p.spectrum.includes(state.spectrum))
+    (state.spectrum === 'all' || p.spectrum.includes(state.spectrum)) &&
+    (!state.haccpOnly || isHaccp(p))
   );
   return `<main class="page products-page">
     <div class="section-heading"><div><span class="eyebrow">Produktbereich</span><h1>${names[state.category]}</h1></div><span class="result-count">${list.length} Produkte</span></div>
     <label class="search-box">${icon('search')}<input id="search" value="${escapeHtml(state.query)}" placeholder="Produktname oder Artikelnummer suchen"></label>
+    <div class="filter-row haccp-row"><button class="filter-chip haccp-chip ${state.haccpOnly?'active':''}" data-action="toggle-haccp-filter" title="Für den Lebensmittelbereich im Rahmen eines HACCP-Konzeptes geeignet">${state.haccpOnly?'✓ ':''}HACCP-konform (Lebensmittelbereich)</button></div>
     <div class="filter-row">${spectra.map(s => `<button class="filter-chip ${s==='all'?'':spectrumClass(s)} ${state.spectrum===s?'active':''}" data-spectrum="${s}">${s==='all'?'Alle':s}</button>`).join('')}</div>
+    ${state.haccpOnly ? '<p class="muted-copy haccp-filter-note">Nur Produkte, die für den Lebensmittelbereich im Rahmen eines HACCP-Konzeptes geeignet sind (laut Produktinformation).</p>' : ''}
     <div class="product-list">${list.map(productCard).join('') || '<div class="empty-state"><h2>Keine Produkte gefunden</h2><p>Bitte ändern Sie Ihre Suche oder den Filter.</p></div>'}</div>
   </main>`;
 }
@@ -8066,6 +8069,7 @@ function bind() {
   document.querySelectorAll('[data-action="customer-mode"]').forEach(button => button.onclick = () => { state.customerMode=!state.customerMode; sessionStorage.setItem('customerMode', String(state.customerMode)); if(state.customerMode && state.screen==='competition') state.screen='menu'; render(); });
   document.querySelectorAll('[data-category]').forEach(button => button.onclick = () => { const key=button.dataset.category; if(key==='favorites'){state.screen='favorites';render();return;} if(key==='settings'){state.screen='settings';render();return;} if(key==='competition'&&state.customerMode){alert('Der Wettbewerbsvergleich ist im Kundenmodus gesperrt.');return;} if(key==='summary'){startSummaryFlow();render();return;} if(key==='kundenbesuch'){startKundenbesuchFlow();render();return;} if(key==='angebot'){startAngebotFlow();render();return;} if(key==='meinekontakte'){oneDeepLink('mine');return;} if(key==='smartmailing'){oneDeepLink('mailing');return;} if(key==='akquise'){ if (!acqHasData()) acqReset(); state.previousScreen = null; state.screen='akquise'; render(); return;} if(key==='reklamation'){ if (!reklHasData()) reklReset(); state.previousScreen = null; state.screen='reklamation'; render(); return;} if(key==='aktionen'){state.aktionOpen=null; state.screen='aktionen'; render(); return;} if(key==='wettbewerber'){state.cmpAutofocus=true;} if(['advisor','wirkspektrum','quiz','wettbewerber','recent','compare','competition','talk','offer','report','dashboard','messe','pm','kol','konzepte','aroundme','ideenschmiede'].includes(key)){state.screen=key; render(); return;} state.previousScreen = state.screen === 'messe' ? 'messe' : null; state.category=key; state.screen='products'; state.query=''; state.spectrum='all'; render(); });
   document.querySelectorAll('[data-spectrum]').forEach(button => button.onclick = () => { state.spectrum=button.dataset.spectrum; render(); });
+  $('[data-action="toggle-haccp-filter"]')?.addEventListener('click', () => { state.haccpOnly = !state.haccpOnly; render(); });
   document.querySelectorAll('[data-aroundme-mode]').forEach(button => button.onclick = () => { state.aroundMe.mode=button.dataset.aroundmeMode; state.aroundMe.searched=false; state.aroundMe.results=[]; state.aroundMe.error=''; render(); });
   document.querySelectorAll('[data-aroundme-category]').forEach(button => button.onclick = () => { state.aroundMe.category=button.dataset.aroundmeCategory; render(); });
   document.querySelectorAll('[data-aroundme-kundenfilter]').forEach(button => button.onclick = () => { state.aroundMe.kundenFilter=button.dataset.aroundmeKundenfilter; render(); });
