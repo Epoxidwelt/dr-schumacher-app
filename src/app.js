@@ -1310,7 +1310,7 @@ function detailScreen() {
       <div class="detail-copy"><span class="eyebrow">${p.kind}</span><div class="title-line"><h1>${p.name}</h1><button class="favorite-button large ${favorite?'active':''}" data-favorite="${p.id}" data-favorite-size="${escapeHtml(state.size)}" aria-label="Favorit (${escapeHtml(state.size)})">${icon('star')}</button></div><div class="badges">${p.spectrum.map(spectrumBadge).join('')}${haccpBadge(p)}${p.biozid ? biozidBadge() : ''}${standzeitBadge(p)}</div><p>${p.summary}</p>${p.biozid ? `<div class="biozid-notice">⚠️ <strong>Biozidprodukt.</strong> Biozidprodukte vorsichtig verwenden. Vor Gebrauch stets Kennzeichnung und Produktinformationen lesen.</div>` : ''}<small class="meta-line">Artikelnummer: ${resolveArtNr(p, state.size)}</small>${resolveVE(p, state.size) ? `<small class="meta-line">VE: ${resolveVE(p, state.size)} Stück</small>` : ''}${resolvePal(p, state.size) ? `<small class="meta-line">Palette: ${resolvePal(p, state.size)} Stück</small>` : ''}${markedSizes.length ? `<small class="marked-sizes">★ markiert: ${markedSizes.map(escapeHtml).join(', ')}</small>` : ''}</div>
     </section>
     <section class="detail-grid">
-      <div class="info-card"><h2>Das Wichtigste auf einen Blick</h2>${productHighlightHtml(p)}${arzneimittelNoticeHtml(p)}${wirkspektrumChipsHtml(p)}${einwirkzeitenHtml(p)}${standzeitBoxHtml(p)}${dispenserFitHtml(p)}${productTipsHtml(p)}${materialCompatHtml(p)}<ul>${productFacts(p).map(f => `<li><span>✓</span>${f}</li>`).join('')}</ul>${p.ingredients ? `<div class="ingredients-block"><strong>Inhaltsstoffe</strong><span>${escapeHtml(p.ingredients)}</span></div>` : ''}${sizeBonusFacts(state.size).length ? `<div class="vacu-bag-block"><strong>Vorteile ESH Vacu-Bag®</strong><ul>${sizeBonusFacts(state.size).map(f => `<li><span>✓</span>${f}</li>`).join('')}</ul></div>` : ''}<div class="info-warning">Verbindliche Anwendung, Einwirkzeiten und Sicherheit bitte immer anhand der aktuellen offiziellen Produktinformation prüfen.</div></div>
+      <div class="info-card"><h2>Das Wichtigste auf einen Blick</h2>${productHighlightHtml(p)}${productAnleitungHtml(p)}${arzneimittelNoticeHtml(p)}${wirkspektrumChipsHtml(p)}${einwirkzeitenHtml(p)}${standzeitBoxHtml(p)}${dispenserFitHtml(p)}${productTipsHtml(p)}${materialCompatHtml(p)}<ul>${productFacts(p).map(f => `<li><span>✓</span>${f}</li>`).join('')}</ul>${p.ingredients ? `<div class="ingredients-block"><strong>Inhaltsstoffe</strong><span>${escapeHtml(p.ingredients)}</span></div>` : ''}${sizeBonusFacts(state.size).length ? `<div class="vacu-bag-block"><strong>Vorteile ESH Vacu-Bag®</strong><ul>${sizeBonusFacts(state.size).map(f => `<li><span>✓</span>${f}</li>`).join('')}</ul></div>` : ''}<div class="info-warning">Verbindliche Anwendung, Einwirkzeiten und Sicherheit bitte immer anhand der aktuellen offiziellen Produktinformation prüfen.</div></div>
       <div class="price-card-detail"><span>Gebinde auswählen${p.sizes.length>1?' · anklicken markiert die Variante als Favorit':''}</span><div class="size-selector">${p.sizes.map(size => {
         const isMulti = p.sizes.length > 1;
         const active = isMulti ? state.favorites.some(f=>f.id===p.id && f.size===size) : (state.size===size);
@@ -6172,6 +6172,48 @@ const DISCONTINUED_TEXT = 'Auslaufprodukt – dieser Artikel wird nicht mehr her
 function discontinuedBadge(p) { return p.discontinued ? '<span class="badge discontinued-badge">Auslaufprodukt</span>' : ''; }
 function discontinuedNoticeHtml(p) {
   return p.discontinued ? `<div class="discontinued-notice" role="alert"><strong>⚠ Auslaufprodukt</strong><span>${escapeHtml(p.name)} ${escapeHtml(Object.values(p.skus || {}).join(', '))} wird nicht mehr hergestellt.</span></div>` : '';
+}
+// Anleitungen je Produkt (aus der Produktinformation des Herstellers), aufklappbar auf der Produktseite.
+const PRODUCT_ANLEITUNG = {
+  'decontaman-pre-wipes': {
+    quelle: 'Produktinformation DECONTAMAN PRE WIPES',
+    schritte: [
+      'Tuch aus der Verpackung nehmen und die Hautregion abreiben.',
+      'Mindestens 5 Minuten einwirken lassen – kein Nachspülen nötig.',
+      'Für jede Hautregion ein neues Tuch verwenden.',
+      'Bereiche um Mund und Augen sowie die Schleimhautbereiche von Intim- und Gesäßregion auslassen.'
+    ],
+    reihenfolgeTitel: 'Reihenfolge der Ganzkörperwaschung',
+    reihenfolge: [
+      'Gesicht – Augen geschlossen halten, keine Lösung in Augen und Ohren',
+      'Gesäß und äußerer Analbereich – Person seitlich drehen',
+      'Äußerer Intimbereich',
+      'Füße – zuerst Zehen und Zwischenräume, dann der Rest',
+      'Beine – von der Hüfte abwärts',
+      'Rücken – Person aufsetzen oder seitlich drehen, von außen nach innen waschen',
+      'Arme – von den Fingerspitzen bis zu den Schultern, Achselhöhlen besonders beachten',
+      'Brust und Bauch – vom Hals abwärts, Unterkörper warm halten'
+    ],
+    hinweise: [
+      'Handtücher so legen, dass die frische Bettwäsche nicht mit der ungewaschenen Körperseite in Berührung kommt.',
+      'Erwärmen in der Mikrowelle: 600 W, ca. 20 Sekunden (Zeiten können abweichen) – vorher prüfen, dass das Tuch nicht zu heiß ist.',
+      'Bereits geöffnete Packungen nicht erneut erwärmen. Tücher nur zum einmaligen Gebrauch.',
+      'Nicht bei Kleinkindern und nicht bei bekannter Chlorhexidin-Unverträglichkeit anwenden.',
+      'Kontakt mit Augen, Ohren und verletzter Haut vermeiden.',
+      'Nicht zur präoperativen Hautdesinfektion vor invasiven Eingriffen geeignet.'
+    ]
+  }
+};
+function productAnleitungHtml(p) {
+  const a = PRODUCT_ANLEITUNG[p.id];
+  if (!a) return '';
+  const ol = list => `<ol>${list.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ol>`;
+  return `<details class="anleitung-box"><summary>📋 Anleitung zur Anwendung</summary>
+    ${ol(a.schritte)}
+    ${a.reihenfolge ? `<h3>${escapeHtml(a.reihenfolgeTitel || 'Reihenfolge')}</h3>${ol(a.reihenfolge)}` : ''}
+    ${a.hinweise ? `<h3>Hinweise</h3><ul>${a.hinweise.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>` : ''}
+    <small>Quelle: ${escapeHtml(a.quelle)}. Vor Gebrauch stets Etikett und Produktinformation lesen.</small>
+  </details>`;
 }
 function productHighlightHtml(p) {
   const h = PRODUCT_HIGHLIGHTS[p.id];
