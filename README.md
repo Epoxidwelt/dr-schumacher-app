@@ -176,3 +176,9 @@ Alle Besuchsdaten bleiben lokal im Browser. Für eine unternehmensweite Nutzung 
 - Nur Rolle Außendienst, im Kunden-/Messemodus ausgeblendet; Daten aus öffentlichen Herstellerangaben, Stand 11/2026, ohne Gewähr
 - Bei jedem Wettbewerbsprodukt Link direkt zur Produktseite des Herstellers (119 von 126, geprüft 11/2026; deutscher Webauftritt bzw. internationaler Herstellerkatalog). Übrige 7: auf die Hersteller-Website beschränkte Suche. Keine Herstellerbilder in der App (Urheberrecht).
 - Hersteller-Hinweise (BODE/HARTMANN, 11/2026): Statusänderung Lebensmittelbereich bei Mikrobac Tissues/XXL, Mikrobac Virucidal Tissues, Bacillol Zero Tissues; geänderte Wirksamkeitsbedingungen bei Bacillol Tissues – in Karten, Suche und Vergleich angezeigt
+
+## Neu: Kaltakquise nach dem Kundengespräch & E-Mail-Arten
+
+- Beim Verlassen des Kundengespräch-Modus (Außendienst) erscheint „Kundengespräch beendet – Kaltakquise erfassen?“
+- „Kaltakquise erfassen“ startet den bestehenden Kaltakquise-Ablauf (Anlass „vor Ort“ vorbelegt) und ermittelt den Standort automatisch, sobald die Adresserfassung erreicht ist
+- Vor der Vorschau neue Auswahl der E-Mail-Art: Gesprächszusammenfassung (wie bisher), Vorstellung & Zusammenarbeit, Anfrage, Produktinformation, Neuheiten – mit Produktauswahl, editierbarer Vorschau und Versand über das eigene E-Mail-Programm

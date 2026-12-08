@@ -640,3 +640,9 @@ a.tip-link{text-decoration:none;display:inline-block}
 .anleitung-box ol{list-style:decimal}.anleitung-box ul{list-style:disc}.anleitung-box li{display:list-item;font-weight:500;padding:2px 0;margin:0}
 .filter-chip.haccp-chip{border-color:#1c7a4f;color:#14573a}.filter-chip.haccp-chip.active{background:#1c7a4f;color:#fff;border-color:#1c7a4f}.haccp-filter-note{margin:-4px 0 10px;font-size:13px}
 .haccp-row{margin-bottom:6px}
+.mailtyp-list{display:flex;flex-direction:column;gap:10px}
+.mailtyp-option{display:flex;flex-direction:column;gap:3px;text-align:left;width:100%;min-height:60px;border:2px solid var(--border);background:#f8fbfd;border-radius:14px;padding:12px 14px;cursor:pointer;color:#173d65;touch-action:manipulation}
+.mailtyp-option strong{font-size:16px}.mailtyp-option small{color:#5c7084;font-size:13px}
+.mailtyp-option.active{border-color:var(--blue2);background:#eaf5ff}
+.mailtyp-badge{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:99px;background:#1c7a4f;color:#fff;font-size:11px;font-weight:800;vertical-align:middle}
+.mailtyp-products{margin-top:16px;border-top:1px solid var(--border);padding-top:14px}

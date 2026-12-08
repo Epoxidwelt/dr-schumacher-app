@@ -723,6 +723,7 @@ function render() {
   if (state.screen === 'konzept') html = header(true) + konzeptScreen() + bottomNav('home');
   if (state.screen === 'aroundme') html = header(true) + aroundMeScreen() + bottomNav('home');
   if (state.summaryStep) html += occasionPromptModal();
+  if (state.visitEndPrompt && !state.customerMode) html += visitEndPromptModal();
   app.innerHTML = html;
   bind();
   if (state.screen === 'messe') initSignaturePad();
@@ -1964,7 +1965,8 @@ function acqReset() {
     infoGewuenscht:null, infoIds:[], infoDocs:{pif:false, sdb:false, ba:false},
     terminVorschlagen:null, termine:['','',''], terminZeiten:['10:00','10:00','10:00'],
     previewTo:'', previewSubject:'', previewBody:'', previewTouched:false,
-    sentOk:false, editingId:null, fromHistory:false, contactId:null, crmDone:false, innendienstDone:false
+    sentOk:false, editingId:null, fromHistory:false, contactId:null, crmDone:false, innendienstDone:false,
+    mailTyp:null, mailProdukte:[], mailSuche:'', autoLocate:false
   };
 }
 // Offener Kaltakquise-Kontakt: Eingaben bleiben erhalten (auch beim Wechsel zur Hauptseite oder
@@ -2123,9 +2125,11 @@ function acqNextStepFor(field, value) {
 function acqPreTermin() { return aktionenForCurrentUser().length ? 'aktionen' : 'termin'; }
 function acqEnterVorschau() {
   const a = state.acq;
+  // Erst die E-Mail-Art wählen lassen (außer beim Bearbeiten eines gespeicherten Kontakts).
+  if (!a.editingId && !a.mailTyp) { if (a.step !== 'mailtyp') acqGo('mailtyp'); return; }
   acqGo('vorschau');
   if (!a.previewTouched) {
-    const {subject, body} = a.testaufstellung === 'ja' ? (tpPrefillFromFlow(), buildTestphaseEmail(state.tp)) : buildAcqEmail();
+    const {subject, body} = (a.mailTyp && a.mailTyp !== 'auto') ? buildAcqTypedEmail(a.mailTyp) : (a.testaufstellung === 'ja' ? (tpPrefillFromFlow(), buildTestphaseEmail(state.tp)) : buildAcqEmail());
     a.previewSubject = subject;
     a.previewBody = body;
   }
@@ -2635,6 +2639,7 @@ function acqScreenInner() {
       </section>
     </main>`;
   }
+  if (a.step === 'mailtyp') return acqMailTypScreen();
   return acqVorschauScreen();
 }
 // Abschluss der Kaltakquise: aus den erfassten Daten (Firma, Adresse, Kontaktperson, Produkte, Muster,
@@ -2747,6 +2752,7 @@ function acqVorschauScreen() {
       <div class="acq-send-actions">
         <button type="button" class="primary-button" data-action="acq-senden" ${a.previewTo.trim() ? '' : 'disabled'}>${icon('talk')}<span>${a.editingId?'Aktualisiert an E-Mail-Programm übergeben':'An E-Mail-Programm übergeben'}</span></button>
         <button type="button" class="secondary-button" data-action="acq-copy">${icon('copy')}<span>Text kopieren</span></button>
+        ${a.editingId ? '' : `<button type="button" class="secondary-button" data-action="acq-mailtyp-wechseln">${icon('talk')}<span>E-Mail-Art wechseln${a.mailTyp ? ' (' + escapeHtml((ACQ_MAIL_TYPEN.find(t => t.key === a.mailTyp) || {}).titel || '') + ')' : ''}</span></button>`}
       </div>
       ${!a.previewTo.trim() ? `<p class="muted-copy" style="margin-top:8px">Für den Versand wird eine Empfänger-E-Mail-Adresse benötigt.</p>` : ''}
     </section>
@@ -7982,8 +7988,188 @@ function competitorSuggestionNames(productId) {
 }
 // ===================== Ende Wettbewerber =====================
 
+// ===================== Kaltakquise: E-Mail-Art & Abfrage nach dem Kundengespräch =====================
+// Nach den CRM-Angaben wählt der Außendienst die Art der E-Mail. „Gesprächszusammenfassung“ ist die
+// bisherige, aus dem Gesprächsverlauf erzeugte Mail; die übrigen sind vordefinierte Vorlagen, die mit
+// den erfassten Daten (Anrede, Name, Firma, Branche, Produkte, Termine) gefüllt werden. Alles bleibt in
+// der Vorschau editierbar, versendet wird erst per Klick über das eigene E-Mail-Programm.
+const ACQ_MAIL_TYPEN = [
+  { key:'auto', titel:'Gesprächszusammenfassung', text:'Automatisch aus dem Gespräch: besprochene Produkte, Muster, Unterlagen, Termine', empfohlen:true },
+  { key:'vorstellung', titel:'Vorstellung & Zusammenarbeit', text:'Dr. Schumacher kurz vorstellen und eine Zusammenarbeit anbieten' },
+  { key:'anfrage', titel:'Anfrage', text:'Nach Ansprechpartner, Bedarf und einem kurzen Termin fragen' },
+  { key:'produktinfo', titel:'Produktinformation', text:'Ausgewählte Produkte mit Vorteilen und Produktinformation (PIF)' },
+  { key:'neuheiten', titel:'Neuheiten', text:'Neue Produkte und aktuelle Aktionen vorstellen' }
+];
+function acqMailAnrede() {
+  const a = state.acq;
+  const nach = (a.nachname || '').trim(), vor = (a.vorname || '').trim();
+  if (a.anrede && nach) return `Guten Tag ${a.anrede} ${nach},`;
+  if (vor || nach) return `Guten Tag ${[vor, nach].filter(Boolean).join(' ')},`;
+  return 'Guten Tag,';
+}
+function acqMailEinstieg() {
+  const a = state.acq;
+  if (a.gespraech === 'ja') {
+    if (a.anlass === 'telefon') return 'vielen Dank für das nette Telefongespräch.';
+    if (a.anlass === 'vorort' || a.anlass === 'netzwerk') return 'vielen Dank für das Gespräch heute bei Ihnen vor Ort.';
+    return 'vielen Dank für den netten Kontakt.';
+  }
+  if (a.anlass === 'vorort' || a.anlass === 'netzwerk') return 'ich war heute bei Ihnen vor Ort, konnte die zuständige Person aber leider nicht persönlich antreffen.';
+  if (a.anlass === 'telefon') return 'ich habe heute versucht, Sie telefonisch zu erreichen – leider hat es nicht geklappt.';
+  return '';
+}
+function acqMailFirmaText() { const f = (state.acq.firma || '').trim(); return f ? ` für ${f}` : ' für Ihren Betrieb'; }
+function acqMailKonzept() {
+  const t = brancheTyp(state.acq.branche || '');
+  return t ? KONZEPTE.find(k => k.pdfUrl && brancheTyp(k.branche) === t) : null;
+}
+function acqMailTermineLines() {
+  const a = state.acq;
+  const termine = a.terminVorschlagen === 'ja' ? (a.termine || []).filter(t => t && t.trim()) : [];
+  if (!termine.length) return [];
+  return ['', 'Passt Ihnen einer der folgenden Termine?', '', ...termine.map(t => `- ${acqFormatTermin(t)}`), '', 'Falls keiner davon passt, nennen Sie mir gerne eine Alternative.'];
+}
+function acqMailProduktBlock(ids, mitPif) {
+  const a = state.acq;
+  const out = [];
+  ids.forEach(id => {
+    const p = PRODUCTS.find(pp => pp.id === id);
+    if (!p) return;
+    const facts = productFactsForBranche(p, a.branche).slice(0, 4);
+    out.push(`${p.name}${p.kind ? ' – ' + p.kind : ''}`);
+    facts.forEach(f => out.push(`  ✓ ${f}`));
+    const pif = mitPif ? productDocUrl(p, 'pif') : null;
+    if (pif) out.push(`  Produktinformation: ${pif}`);
+    out.push('');
+  });
+  return out;
+}
+function acqMailSignatur() { return ['', 'Freundliche Grüße', state.repName || '[Absender]', 'Dr. Schumacher GmbH']; }
+function buildAcqTypedEmail(typ) {
+  const a = state.acq;
+  const einstieg = acqMailEinstieg();
+  const body = [];
+  let subject = '';
+  if (typ === 'vorstellung') {
+    subject = 'Dr. Schumacher – Ihr Partner für Hygiene und Desinfektion';
+    if (einstieg) body.push(einstieg, '');
+    body.push(`gerne stelle ich Ihnen Dr. Schumacher kurz vor: Wir entwickeln und produzieren in Malsfeld (Hessen) Produkte für Desinfektion, Hygiene und Pflege – für Hände und Haut, Flächen und Instrumente.`);
+    body.push('', `Was ich Ihnen${acqMailFirmaText()} anbieten kann:`, '');
+    body.push('  ✓ Eine auf Ihre Abläufe abgestimmte Produktauswahl', '  ✓ Muster zum Testen vor Ort', '  ✓ Persönliche Betreuung und Unterstützung bei Hygieneplänen');
+    const k = acqMailKonzept();
+    if (k) body.push('', `Einen guten Überblick gibt unser Kernprogramm für ${k.branche}:`, k.pdfUrl);
+    const t = acqMailTermineLines();
+    if (t.length) body.push(...t);
+    else body.push('', 'Ich würde mich freuen, Ihnen unser Angebot in einem kurzen Termin persönlich vorzustellen. Wann passt es Ihnen?');
+  } else if (typ === 'anfrage') {
+    subject = 'Kurze Anfrage: Ansprechpartner für Hygiene und Desinfektion';
+    if (einstieg) body.push(einstieg, '');
+    body.push(`ich bin Ihr Ansprechpartner von Dr. Schumacher für Desinfektion, Hygiene und Pflege und möchte gerne erfahren, wie wir Sie${acqMailFirmaText().replace(' für', ' bei')} unterstützen können.`);
+    body.push('', 'Darf ich Sie dazu kurz fragen:', '');
+    body.push(`  1. Wer ist bei Ihnen für den Einkauf bzw. die Hygiene zuständig${a.position ? ` (z. B. ${a.position})` : ''}?`, '  2. Welche Produkte setzen Sie aktuell für Hände, Flächen und Instrumente ein?', '  3. Gibt es Themen, bei denen Sie sich Unterstützung wünschen – etwa Hautverträglichkeit, Einwirkzeiten oder Kosten?');
+    const t = acqMailTermineLines();
+    if (t.length) body.push(...t);
+    else body.push('', 'Gerne komme ich für 15 Minuten bei Ihnen vorbei oder wir telefonieren kurz – ganz wie es Ihnen passt.');
+  } else if (typ === 'produktinfo' || typ === 'neuheiten') {
+    const ids = a.mailProdukte || [];
+    const names = ids.map(acqProductName);
+    if (typ === 'produktinfo') {
+      subject = names.length ? `Produktinformationen: ${names.slice(0, 3).join(', ')}${names.length > 3 ? ' u. a.' : ''}` : 'Produktinformationen von Dr. Schumacher';
+      if (einstieg) body.push(einstieg, '');
+      body.push(names.length ? 'wie besprochen sende ich Ihnen die Informationen zu folgenden Produkten:' : 'gerne sende ich Ihnen Informationen zu unseren Produkten:', '');
+    } else {
+      subject = 'Neuheiten von Dr. Schumacher';
+      if (einstieg) body.push(einstieg, '');
+      body.push(`ich möchte Ihnen gerne unsere Neuheiten vorstellen, die${acqMailFirmaText()} interessant sein könnten:`, '');
+    }
+    body.push(...(ids.length ? acqMailProduktBlock(ids, true) : ['(Bitte Produkte auswählen oder hier ergänzen.)', '']));
+    if (typ === 'neuheiten') {
+      const aktionen = aktionenStarred();
+      if (aktionen.length) { body.push('Außerdem aktuell:', ''); aktionen.forEach(ak => body.push(...aktionMailLines(ak))); body.push(''); }
+    }
+    const t = acqMailTermineLines();
+    if (t.length) body.push(...t.slice(1));
+    else body.push('Gerne stelle ich Ihnen die Produkte persönlich vor oder lasse Ihnen Muster zum Testen da. Über eine kurze Rückmeldung freue ich mich.');
+  }
+  return { subject, body: [acqMailAnrede(), '', ...body, ...acqMailSignatur()].join('\n') };
+}
+function acqMailTypScreen() {
+  const a = state.acq;
+  const needsProducts = a.mailTyp === 'produktinfo' || a.mailTyp === 'neuheiten';
+  const norm = t => String(t || '').toLowerCase().replace(/[®™]/g, '').replace(/\s+/g, ' ').trim();
+  const q = norm(a.mailSuche);
+  const sel = a.mailProdukte || [];
+  const treffer = q.length >= 2 ? PRODUCTS.filter(p => !p.discontinued && !sel.includes(p.id) && norm(`${p.name} ${p.kind}`).includes(q)).slice(0, 10) : [];
+  return `<main class="page advisor-page">
+    <div class="section-heading"><div><span class="eyebrow">Kaltakquise</span><h1>Welche E-Mail möchten Sie senden?</h1><p>Die Vorlage wird mit Ihren Angaben gefüllt und ist in der Vorschau frei bearbeitbar.</p></div><button class="secondary-button" data-action="acq-back">Zurück</button></div>
+    <section class="advisor-card">
+      <div class="mailtyp-list">${ACQ_MAIL_TYPEN.map(t => `<button type="button" class="mailtyp-option ${a.mailTyp === t.key ? 'active' : ''}" data-acq-mailtyp="${t.key}"><strong>${escapeHtml(t.titel)}${t.empfohlen ? ' <span class="mailtyp-badge">empfohlen</span>' : ''}</strong><small>${escapeHtml(t.text)}</small></button>`).join('')}</div>
+      ${needsProducts ? `<div class="mailtyp-products">
+        <p class="notiz-baustein-label">${a.mailTyp === 'neuheiten' ? 'Welche Neuheiten?' : 'Welche Produkte?'}</p>
+        ${sel.length ? `<div class="acq-stack">${sel.map(id => `<button type="button" class="filter-chip active" data-acq-mailprod="${id}">✓ ${escapeHtml(acqProductName(id))}</button>`).join('')}</div>` : '<p class="muted-copy">Noch kein Produkt ausgewählt.</p>'}
+        <label class="modal-field wide" style="display:block;margin-top:10px"><input id="acqMailSuche" type="text" value="${escapeHtml(a.mailSuche || '')}" placeholder="Produkt suchen, z. B. Decontaman"></label>
+        ${treffer.length ? `<div class="acq-stack" style="margin-top:8px">${treffer.map(p => `<button type="button" class="filter-chip" data-acq-mailprod="${p.id}">+ ${escapeHtml(p.name)}</button>`).join('')}</div>` : ''}
+        <button type="button" class="primary-button compact" data-action="acq-mailtyp-weiter" style="margin-top:14px"><span>Weiter zur Vorschau</span></button>
+      </div>` : ''}
+    </section>
+  </main>`;
+}
+// Nach Verlassen des Kundengesprächs-Modus: Kontakt direkt als Kaltakquise erfassen?
+function visitEndPromptModal() {
+  return `<div class="modal-overlay" data-visit-prompt-overlay>
+    <div class="modal-card" style="width:min(480px,100%)">
+      <button type="button" class="modal-close" data-action="visit-prompt-close" aria-label="Schließen">×</button>
+      <h2>Kundengespräch beendet</h2>
+      <p>Haben Sie gerade einen potenziellen Neukunden besucht? Dann erfassen Sie ihn jetzt als Kaltakquise – mit Standort, Kontakt, Wettbewerber und passender E-Mail.</p>
+      <div class="modal-choices">
+        <button type="button" class="modal-choice" style="justify-content:center" data-action="visit-prompt-akquise">Kaltakquise erfassen</button>
+        <button type="button" class="modal-choice" style="justify-content:center" data-action="visit-prompt-close">Nein, danke</button>
+      </div>
+    </div>
+  </div>`;
+}
+function startAkquiseAfterVisit() {
+  archiveUnsavedNewCustomerDraft();
+  state.summaryStep = null; state.summaryPurpose = null; state.summaryIsNewCustomer = null;
+  state.summaryKaltakquise = false; state.summaryKundenbesuch = false; state.newCustomer = null;
+  state.summaryPendingRecipient = null; state.summaryAfterSpeicher = null;
+  if (!acqHasData()) acqReset();
+  state.acq.autoLocate = true;
+  if (!state.acq.anlass) state.acq.anlass = 'vorort';
+  state.previousScreen = null;
+  state.screen = 'akquise';
+}
+function acqMailTypBind() {
+  document.querySelectorAll('[data-action="visit-prompt-close"]').forEach(b => b.addEventListener('click', () => { state.visitEndPrompt = false; render(); }));
+  $('[data-visit-prompt-overlay]')?.addEventListener('click', e => { if (e.target.matches('[data-visit-prompt-overlay]')) { state.visitEndPrompt = false; render(); } });
+  $('[data-action="visit-prompt-akquise"]')?.addEventListener('click', () => { state.visitEndPrompt = false; startAkquiseAfterVisit(); render(); window.scrollTo(0, 0); });
+  if (state.screen !== 'akquise' || !state.acq) return;
+  const a = state.acq;
+  // Standort automatisch ermitteln, sobald die Adresserfassung erreicht ist (nur nach dem Kundengespräch).
+  if (a.autoLocate && a.step === 'adresse' && !a.myPos && !a.locating) { a.autoLocate = false; setTimeout(() => $('[data-action="acq-locate"]')?.click(), 0); }
+  document.querySelectorAll('[data-acq-mailtyp]').forEach(b => b.addEventListener('click', () => {
+    a.mailTyp = b.dataset.acqMailtyp;
+    a.previewTouched = false;
+    if (a.mailTyp === 'produktinfo' && !(a.mailProdukte || []).length) {
+      a.mailProdukte = [...new Set([...acqBesprocheneIds(), ...(a.interesseIds || []), ...(a.infoIds || []), ...(a.musterEintraege || []).map(m => m.id)])].filter(Boolean);
+    }
+    if (a.mailTyp === 'produktinfo' || a.mailTyp === 'neuheiten') { render(); return; }
+    acqEnterVorschau(); render(); window.scrollTo(0, 0);
+  }));
+  document.querySelectorAll('[data-acq-mailprod]').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.acqMailprod; const list = a.mailProdukte || [];
+    a.mailProdukte = list.includes(id) ? list.filter(x => x !== id) : [...list, id];
+    a.mailSuche = ''; render();
+  }));
+  const s = $('#acqMailSuche'); if (s) s.addEventListener('input', () => { a.mailSuche = s.value; debouncedRender(); });
+  $('[data-action="acq-mailtyp-weiter"]')?.addEventListener('click', () => { a.previewTouched = false; acqEnterVorschau(); render(); window.scrollTo(0, 0); });
+  $('[data-action="acq-mailtyp-wechseln"]')?.addEventListener('click', () => { a.mailTyp = null; a.previewTouched = false; acqGo('mailtyp'); render(); window.scrollTo(0, 0); });
+}
+// ===================== Ende Kaltakquise E-Mail-Art =====================
+
 function bind() {
   quizBind();
+  acqMailTypBind();
   wettbewerberBind();
   document.querySelectorAll('[data-akt-branche]').forEach(b => b.addEventListener('click', () => { setAktBranche(b.dataset.aktBranche); state.brancheAsked = true; state.screen = 'menu'; render(); }));
   $('[data-action="open-tipps"]')?.addEventListener('click', () => { state.screen = 'tipps'; render(); window.scrollTo(0, 0); });
@@ -8036,6 +8222,7 @@ function bind() {
       state.customerMode = true;
       sessionStorage.setItem('customerMode', 'true');
     } else {
+      if (state.customerMode && state.activeProfile === 'sales' && can('sales') && !inMesseContext()) state.visitEndPrompt = true;
       state.customerMode = false;
       sessionStorage.setItem('customerMode', 'false');
       state.priceList = button.dataset.price;
@@ -8069,7 +8256,7 @@ function bind() {
   $('[data-action="clear-prices"]')?.addEventListener('click', () => { state.priceByArt={}; state.importMeta={}; state.importReport=null; ['priceByArt','priceImportMeta','priceImportReport','prices','sizeArtNr','sizeVE'].forEach(k=>localStorage.removeItem(k)); render(); });
   $('[data-action="sync-prices"]')?.addEventListener('click', () => syncLivePrices(true));
   $('[data-action="sync-facts"]')?.addEventListener('click', () => syncLiveFacts(true));
-  document.querySelectorAll('[data-action="customer-mode"]').forEach(button => button.onclick = () => { state.customerMode=!state.customerMode; sessionStorage.setItem('customerMode', String(state.customerMode)); if(state.customerMode && state.screen==='competition') state.screen='menu'; render(); });
+  document.querySelectorAll('[data-action="customer-mode"]').forEach(button => button.onclick = () => { state.customerMode=!state.customerMode; sessionStorage.setItem('customerMode', String(state.customerMode)); if(state.customerMode && state.screen==='competition') state.screen='menu'; if(!state.customerMode && state.activeProfile==='sales' && can('sales') && !inMesseContext()) state.visitEndPrompt = true; render(); });
   document.querySelectorAll('[data-category]').forEach(button => button.onclick = () => { const key=button.dataset.category; if(key==='favorites'){state.screen='favorites';render();return;} if(key==='settings'){state.screen='settings';render();return;} if(key==='competition'&&state.customerMode){alert('Der Wettbewerbsvergleich ist im Kundenmodus gesperrt.');return;} if(key==='summary'){startSummaryFlow();render();return;} if(key==='kundenbesuch'){startKundenbesuchFlow();render();return;} if(key==='angebot'){startAngebotFlow();render();return;} if(key==='meinekontakte'){oneDeepLink('mine');return;} if(key==='smartmailing'){oneDeepLink('mailing');return;} if(key==='akquise'){ if (!acqHasData()) acqReset(); state.previousScreen = null; state.screen='akquise'; render(); return;} if(key==='reklamation'){ if (!reklHasData()) reklReset(); state.previousScreen = null; state.screen='reklamation'; render(); return;} if(key==='aktionen'){state.aktionOpen=null; state.screen='aktionen'; render(); return;} if(key==='wettbewerber'){state.cmpAutofocus=true;} if(['advisor','wirkspektrum','quiz','wettbewerber','recent','compare','competition','talk','offer','report','dashboard','messe','pm','kol','konzepte','aroundme','ideenschmiede'].includes(key)){state.screen=key; render(); return;} state.previousScreen = state.screen === 'messe' ? 'messe' : null; state.category=key; state.screen='products'; state.query=''; state.spectrum='all'; render(); });
   document.querySelectorAll('[data-spectrum]').forEach(button => button.onclick = () => { state.spectrum=button.dataset.spectrum; render(); });
   $('[data-action="toggle-haccp-filter"]')?.addEventListener('click', () => { state.haccpOnly = !state.haccpOnly; render(); });
