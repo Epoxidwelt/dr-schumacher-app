@@ -610,6 +610,7 @@ function icon(name) {
     konzept:'<svg viewBox="0 0 24 24"><path d="M4 21V9l8-6 8 6v12"/><path d="M9 21v-6h6v6M4 12h16"/></svg>',
     wettbewerber:'<svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
     quiz:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"/><path d="M12 17h.01"/></svg>',
+    testung:'<svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 14h9"/></svg>',
     wirkspektrum:'<svg viewBox="0 0 24 24"><path d="M3 4h18l-7 8v6l-4 2v-8L3 4Z"/></svg>',
     ideenschmiede:'<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.6.6 1 1.4 1 2.3V17h6v-1.2c0-.9.4-1.7 1-2.3A6 6 0 0 0 12 3Z"/></svg>'
   };
@@ -667,6 +668,7 @@ function render() {
   }
   if (state.screen !== 'quiz') state.quizAuto = false;
   if (state.screen === 'menu' && !state.brancheAsked) state.screen = 'branche';
+  if (state.screen === 'menu') tstCheckDue();
   const app = $('#app');
   const active = document.activeElement;
   const isTypingField = active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) && active.id;
@@ -719,11 +721,13 @@ function render() {
   if (state.screen === 'quiz') html = header(!state.quizAuto) + quizScreen() + (state.quizAuto ? '' : bottomNav('home'));
   if (state.screen === 'akquise') html = header(true) + acqScreen();
   if (state.screen === 'reklamation') html = header(true) + reklScreen();
+  if (state.screen === 'testung') html = header(true) + testungScreen();
   if (state.screen === 'testphase') html = header(true) + testphaseScreen() + bottomNav('home');
   if (state.screen === 'konzept') html = header(true) + konzeptScreen() + bottomNav('home');
   if (state.screen === 'aroundme') html = header(true) + aroundMeScreen() + bottomNav('home');
   if (state.summaryStep) html += occasionPromptModal();
   if (state.visitEndPrompt && !state.customerMode) html += visitEndPromptModal();
+  if (state.tstDuePrompt && state.screen !== 'quiz' && !state.summaryStep) html += tstDueModal();
   app.innerHTML = html;
   bind();
   if (state.screen === 'messe') initSignaturePad();
@@ -938,6 +942,7 @@ function menuScreen() {
     ['application','Applikation','Spendersysteme & Zubehör'],
     ['aroundme','Rund um mich','Kunden in der Nähe finden oder nach Kliniken, Praxen usw. suchen'],
     ['reklamation','Reklamation', reklTileSubtitle()],
+    ['testung','Testprotokoll', tstTileSubtitle()],
     ['kundenbesuch','Kundenbesuch', acqHasData() ? `Kaltakquise offen: ${acqOpenLabel()} – hier geht es weiter` : 'Bestandskunde oder Kaltakquise – ein gemeinsamer Ablauf'],
     ['meinekontakte','Meine Kontakte','Ihre freigegebenen Kunden und zuletzt angelegten Kontakte'],
     ['smartmailing','Smart Mailing','Viele Kunden gezielt und persönlich per E-Mail informieren'],
@@ -961,9 +966,9 @@ function menuScreen() {
     ['all','Alle Funktionen','Gesamte Produktübersicht öffnen']
   ];
   if (!can('reports')) cards = cards.filter(card => !['report','dashboard'].includes(card[0]));
-  if (!can('sales')) cards = cards.filter(card => !['compare','offer','angebot','summary','kundenbesuch','reklamation','meinekontakte','smartmailing','akquise','aktionen'].includes(card[0]));
-  if (state.activeProfile !== 'sales') cards = cards.filter(card => !['aroundme','kundenbesuch','meinekontakte','smartmailing','wettbewerber'].includes(card[0]));
-  if (state.customerMode) cards = cards.filter(card => card[0] !== 'wettbewerber');
+  if (!can('sales')) cards = cards.filter(card => !['compare','offer','angebot','summary','kundenbesuch','reklamation','meinekontakte','smartmailing','akquise','aktionen','testung'].includes(card[0]));
+  if (state.activeProfile !== 'sales') cards = cards.filter(card => !['aroundme','kundenbesuch','meinekontakte','smartmailing','wettbewerber','testung'].includes(card[0]));
+  if (state.customerMode) cards = cards.filter(card => !['wettbewerber','testung'].includes(card[0]));
   const coreKeys = ['surface','hands','instruments','application'];
   const toolCards = orderedToolCards(cards.filter(c => !coreKeys.includes(c[0])));
   const today = new Date().toISOString().slice(0,10);
@@ -8167,9 +8172,574 @@ function acqMailTypBind() {
 }
 // ===================== Ende Kaltakquise E-Mail-Art =====================
 
+// ===================== Testprotokoll (Produkttestung beim Kunden) =====================
+// Ablauf: Branche → Kunde (Standort/KD-Nr.) → Kategorie → Produkt → bisheriges Produkt (Wettbewerber)
+// → Einsatzort → 5-Sterne-Fragen (je Frage ein Klick) → Zeitraum → Kundenfragen/Notizen/Fotos → Speichern.
+// Danach: Zwischen- oder Endbericht (CRM-Eintrag an sich selbst und/oder E-Mail an den Kunden) und
+// ein separates Info-Blatt für den Kunden. Alles optional, keine Pflichtfelder.
+const TST_KATEGORIEN = [['surface','Fläche'],['hands','Hände & Haut'],['instruments','Instrumente'],['application','Applikation']];
+const TST_EINSATZORTE = {
+  surface: ['Patientenzimmer / Wohnbereich','OP / Funktionsbereich','Sanitärbereich','Küche / Lebensmittel','Fahrzeug / Rettungsmittel','Medizinprodukte / Geräte','Praxis / Behandlungsraum','Allgemeine Flächen'],
+  hands: ['Station / Wohnbereich','OP','Ambulanz / Praxis','Rettungsdienst','Küche / Lebensmittel','Labor','Eingangsbereich / Besucher'],
+  instruments: ['AEMP / ZSVA','Endoskopie','OP','Praxis','Labor','Rettungsdienst'],
+  application: ['Station / Wohnbereich','OP','Sanitärbereich','Eingangsbereich','Praxis','Fahrzeug / Rettungsmittel']
+};
+const TST_FRAGEN = {
+  surface: [
+    ['geruch','Geruch','Wie wird der Geruch empfunden?'],
+    ['handhabung','Handhabung','Wie einfach ist die Anwendung im Alltag?'],
+    ['trocknung','Trocknung & Rückstände','Wie gut trocknet es ab – ohne Schlieren oder Rückstände?'],
+    ['reinigung','Reinigungsleistung','Wie gut ist die Reinigungsleistung?'],
+    ['material','Materialverträglichkeit','Wie gut verträgt sich das Produkt mit den Oberflächen?'],
+    ['akzeptanz','Akzeptanz Personal','Wie gut kommt das Produkt beim Personal an?'],
+    ['gesamt','Gesamteindruck','Wie ist der Gesamteindruck?']
+  ],
+  hands: [
+    ['geruch','Geruch','Wie wird der Geruch empfunden?'],
+    ['haut','Hautgefühl','Wie ist das Hautgefühl – auch bei häufiger Anwendung?'],
+    ['trocknung','Einreiben & Trocknung','Wie angenehm sind Einreiben und Trocknungszeit?'],
+    ['konsistenz','Konsistenz & Dosierung','Passt die Konsistenz und die Menge pro Hub?'],
+    ['spender','Spender & Handhabung','Wie gut funktionieren Spender und Handhabung?'],
+    ['akzeptanz','Akzeptanz Personal','Wie gut kommt das Produkt beim Personal an?'],
+    ['gesamt','Gesamteindruck','Wie ist der Gesamteindruck?']
+  ],
+  instruments: [
+    ['geruch','Geruch','Wie wird der Geruch empfunden?'],
+    ['handhabung','Handhabung & Dosierung','Wie einfach sind Ansetzen und Dosieren?'],
+    ['reinigung','Reinigungsleistung','Wie gut ist die Reinigungsleistung?'],
+    ['material','Materialverträglichkeit','Wie gut verträgt sich das Produkt mit den Instrumenten?'],
+    ['standzeit','Standzeit / Ansatz','Wie zufrieden ist der Kunde mit der Standzeit des Ansatzes?'],
+    ['sicherheit','Arbeitssicherheit','Wie wird die Verträglichkeit für das Personal bewertet?'],
+    ['gesamt','Gesamteindruck','Wie ist der Gesamteindruck?']
+  ],
+  application: [
+    ['montage','Montage','Wie einfach war die Montage?'],
+    ['bedienung','Bedienung','Wie einfach ist die Bedienung?'],
+    ['dosierung','Dosiergenauigkeit','Wie zuverlässig dosiert das System?'],
+    ['hygiene','Reinigung & Hygiene','Wie gut lässt sich das System reinigen?'],
+    ['optik','Optik & Platz','Wie passt das System optisch und vom Platz her?'],
+    ['gesamt','Gesamteindruck','Wie ist der Gesamteindruck?']
+  ]
+};
+const TST_ERGEBNISSE = ['Kunde überzeugt – Umstellung geplant','Weitere Testung','Noch offen','Nicht überzeugt'];
+const TST_FOTO_MAX = 6;
+function tstDefault() {
+  return { id:'', step:'branche', history:[], branche:'', firma:'', kundenNr:'', anrede:'', vorname:'', nachname:'', telefon:'', email:'',
+    strasse:'', hausnummer:'', plz:'', ort:'', kategorie:'', produktId:'', suche:'', bisherFirma:'', bisherHersteller:'', bisherProdukt:'',
+    einsatzort:'', einsatzDetail:'', ratings:{}, start:new Date().toISOString().slice(0,10), zwischen:'', ende:'', notiz:'', fotos:[], locating:false, locateError:'' };
+}
+function tstLoadList() { try { state.testungen = JSON.parse(localStorage.getItem('testungen') || '[]') || []; } catch (e) { state.testungen = []; } }
+function tstSaveList() {
+  try { localStorage.setItem('testungen', JSON.stringify(state.testungen)); return true; }
+  catch (e) { alert('Speicher voll – bitte Fotos aus älteren Testungen entfernen.'); return false; }
+}
+function tstPersistDraft() { try { if (state.tst) localStorage.setItem('tstDraft', JSON.stringify(state.tst)); else localStorage.removeItem('tstDraft'); } catch (e) {} }
+function tstRestoreDraft() { try { const raw = localStorage.getItem('tstDraft'); if (raw) state.tst = {...tstDefault(), ...JSON.parse(raw), locating:false}; } catch (e) {} }
+function tstFragen(cat) { return TST_FRAGEN[cat] || TST_FRAGEN.surface; }
+function tstSteps(t) {
+  const s = ['branche','kunde','kategorie','produkt','bisher'];
+  if (t.bisherFirma && t.bisherFirma !== 'keins') s.push('bisherProdukt');
+  s.push('einsatzort');
+  tstFragen(t.kategorie).forEach((q, i) => s.push('q' + i));
+  s.push('zeitraum','notizen');
+  return s;
+}
+function tstGo(next) { const t = state.tst; t.history.push(t.step); t.step = next; }
+function tstNext() {
+  const t = state.tst; const s = tstSteps(t); const i = s.indexOf(t.step);
+  if (i >= 0 && i < s.length - 1) tstGo(s[i + 1]); else tstFinish();
+}
+function tstBack() {
+  const t = state.tst; const prev = t.history.pop();
+  if (prev) t.step = prev; else { state.tstView = 'list'; }
+}
+function tstById(id) { return (state.testungen || []).find(x => x.id === id); }
+function tstProduct(t) { return PRODUCTS.find(p => p.id === t.produktId); }
+function tstLabel(t) { return (t.firma || '').trim() || [t.vorname, t.nachname].filter(Boolean).join(' ').trim() || 'Kunde'; }
+function tstDate(d) { return d ? new Date(d + 'T12:00:00').toLocaleDateString('de-DE', {day:'2-digit', month:'2-digit', year:'numeric'}) : ''; }
+function tstToday() { return new Date().toISOString().slice(0,10); }
+function tstHasReport(t, typ) { return (t.berichte || []).some(b => b.typ === typ); }
+function tstStatus(t) {
+  if (tstHasReport(t, 'end')) return 'Abgeschlossen';
+  const today = tstToday();
+  if (t.ende && t.ende <= today) return 'Endbericht fällig';
+  if (t.zwischen && t.zwischen <= today && !tstHasReport(t, 'zwischen')) return 'Zwischenbericht fällig';
+  if (t.start && t.start > today) return 'Geplant';
+  return 'Läuft';
+}
+function tstDue() {
+  return (state.testungen || []).map(t => {
+    const st = tstStatus(t);
+    return st === 'Endbericht fällig' ? {t, typ:'end'} : st === 'Zwischenbericht fällig' ? {t, typ:'zwischen'} : null;
+  }).filter(Boolean);
+}
+function tstTileSubtitle() {
+  const due = tstDue().length;
+  const open = (state.testungen || []).filter(t => !tstHasReport(t, 'end')).length;
+  if (due) return `${due} Bericht${due > 1 ? 'e' : ''} fällig – hier öffnen`;
+  return open ? `${open} laufende Testung${open > 1 ? 'en' : ''} – Protokoll & Berichte` : 'Produkttestung beim Kunden protokollieren – mit Zwischen- und Endbericht';
+}
+function tstStart(editId) {
+  if (editId) { const src = tstById(editId); state.tst = {...tstDefault(), ...JSON.parse(JSON.stringify(src)), step:'branche', history:[]}; }
+  else state.tst = tstDefault();
+  state.tstView = 'wizard';
+  state.tstReportPrompt = null;
+}
+function tstFinish() {
+  const t = state.tst;
+  const keep = ['id','branche','firma','kundenNr','anrede','vorname','nachname','telefon','email','strasse','hausnummer','plz','ort','kategorie','produktId','bisherFirma','bisherHersteller','bisherProdukt','einsatzort','einsatzDetail','ratings','start','zwischen','ende','fotos'];
+  const old = t.id ? tstById(t.id) : null;
+  const rec = old || { id: 'tst-' + Date.now(), angelegt: tstToday(), notizen: [], berichte: [] };
+  keep.forEach(k => { if (k !== 'id') rec[k] = t[k]; });
+  if ((t.notiz || '').trim()) rec.notizen.push({ datum: tstToday(), text: t.notiz.trim() });
+  if (!old) state.testungen.unshift(rec);
+  if (!tstSaveList()) return;
+  state.tst = null; tstPersistDraft();
+  state.tstSelected = rec.id; state.tstView = 'detail'; state.tstReportPrompt = rec.id;
+}
+function tstStars(n) { n = +n || 0; return '★'.repeat(n) + '☆'.repeat(5 - n); }
+function tstRatingLines(t) {
+  const qs = tstFragen(t.kategorie).filter(([k]) => t.ratings && t.ratings[k]);
+  return qs.map(([k, label]) => `${tstStars(t.ratings[k])}  ${label} (${t.ratings[k]}/5)`);
+}
+function tstAvg(t) {
+  const v = Object.values(t.ratings || {}).map(Number).filter(Boolean);
+  return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1).replace('.', ',') : '';
+}
+function tstGreeting(t) {
+  const name = (t.nachname || '').trim();
+  return t.anrede && name ? `Hallo ${t.anrede} ${name},` : 'Hallo,';
+}
+function tstBisherText(t) {
+  if (!t.bisherFirma || t.bisherFirma === 'keins') return t.bisherFirma === 'keins' ? 'kein Produkt / unbekannt' : '';
+  const firma = t.bisherFirma === 'andere' ? (t.bisherHersteller || 'anderer Hersteller') : competitorCompany(t.bisherFirma).name;
+  return [firma, t.bisherProdukt].filter(Boolean).join(' – ');
+}
+function tstEinsatzText(t) { return [t.einsatzort, t.einsatzDetail].filter(Boolean).join(' – '); }
+function tstZeitraumText(t) {
+  const parts = [];
+  if (t.start) parts.push('Start ' + tstDate(t.start));
+  if (t.zwischen) parts.push('Zwischenauswertung ' + tstDate(t.zwischen));
+  if (t.ende) parts.push('Ende ' + tstDate(t.ende));
+  return parts.join(' · ');
+}
+function tstBuildCustomerReport(t, typ, fazit) {
+  const p = tstProduct(t); const pname = p ? p.name : 'Testprodukt';
+  const B = uBold; const end = typ === 'end';
+  const label = end ? 'Abschlussbericht' : 'Zwischenbericht';
+  const lines = [tstGreeting(t), '', `vielen Dank für Ihre Unterstützung bei der Testung von ${pname}. Wie besprochen erhalten Sie hier den ${label}.`, '', B('TESTUNG'), `Produkt: ${pname}`];
+  if (tstEinsatzText(t)) lines.push(`Einsatzort: ${tstEinsatzText(t)}`);
+  if (tstZeitraumText(t)) lines.push(`Zeitraum: ${tstZeitraumText(t)}`);
+  const r = tstRatingLines(t);
+  if (r.length) lines.push('', B('BEWERTUNG'), ...r, `Durchschnitt: ${tstAvg(t)} von 5`);
+  if ((t.notizen || []).length) lines.push('', B('IHRE FRAGEN & ANMERKUNGEN'), ...t.notizen.map(n => `▸ ${tstDate(n.datum)}: ${n.text}`));
+  if ((fazit || '').trim()) lines.push('', B('FAZIT'), fazit.trim());
+  lines.push('', B('NÄCHSTE SCHRITTE'), end ? 'Gerne bespreche ich mit Ihnen die nächsten Schritte und beantworte offene Fragen.' : `Wir setzen die Testung wie besprochen fort${t.ende ? ` – den Abschlussbericht erhalten Sie nach dem ${tstDate(t.ende)}` : ''}.`);
+  if ((t.fotos || []).length) lines.push('', 'Die Fotos zur Dokumentation finden Sie im Anhang.');
+  lines.push('', 'Mit freundlichen Grüßen' + (state.repName ? ',\n' + state.repName : ''));
+  return { subject: `${label} zur Testung ${pname}${t.firma ? ' – ' + t.firma : ''}`, body: lines.join('\n') };
+}
+function tstBuildCrm(t, typ, fazit, ergebnis) {
+  const p = tstProduct(t); const B = uBold; const L = (l, v) => `${B(l)}: ${v}`;
+  const label = typ === 'end' ? 'Endbericht' : typ === 'zwischen' ? 'Zwischenbericht' : 'Protokoll';
+  const person = [t.anrede, t.vorname, t.nachname].filter(Boolean).join(' ').trim();
+  const adresse = [[t.strasse, t.hausnummer].filter(Boolean).join(' '), [t.plz, t.ort].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  const lines = [B(`Testung – ${label} vom ${new Date().toLocaleDateString('de-DE')}`), '', B('KUNDE'), L('Firma', B(t.firma || '-'))];
+  if (t.kundenNr) lines.push(L('KD-Nr.', t.kundenNr));
+  if (t.branche) lines.push(L('Branche', t.branche));
+  if (person) lines.push(L('Ansprechpartner', person));
+  if (t.telefon) lines.push(L('Telefon', t.telefon));
+  if (t.email) lines.push(L('E-Mail', t.email));
+  if (adresse) lines.push(L('Adresse', adresse));
+  lines.push('', B('TESTUNG'), L('Produkt', p ? `${p.name} (Art.-Nr. ${resolveArtNr(p, p.sizes[0] || '')})` : '-'));
+  const kat = (TST_KATEGORIEN.find(([k]) => k === t.kategorie) || [])[1]; if (kat) lines.push(L('Kategorie', kat));
+  if (tstEinsatzText(t)) lines.push(L('Einsatzort', tstEinsatzText(t)));
+  if (tstBisherText(t)) lines.push(L('Bisher eingesetzt', tstBisherText(t)));
+  if (tstZeitraumText(t)) lines.push(L('Zeitraum', tstZeitraumText(t)));
+  const r = tstRatingLines(t);
+  if (r.length) lines.push('', B('BEWERTUNG'), ...r, L('Durchschnitt', `${tstAvg(t)} von 5`));
+  if ((t.notizen || []).length) lines.push('', B('KUNDENFRAGEN & NOTIZEN'), ...t.notizen.map(n => `▸ ${tstDate(n.datum)}: ${n.text}`));
+  if ((fazit || '').trim()) lines.push('', B('FAZIT'), fazit.trim());
+  if (ergebnis) lines.push('', L('Ergebnis', B(ergebnis)));
+  if ((t.fotos || []).length) lines.push('', L('Fotos', `${t.fotos.length} Foto(s) in der App gespeichert`));
+  return { subject: `CRM-Eintrag: Testung ${p ? p.name : ''} – ${tstLabel(t)}`, body: lines.join('\n') };
+}
+function tstEinwirkLines(p) {
+  const rows = EINWIRKZEITEN[p.id];
+  if (rows) return rows.map(r => `▸ ${r[0]}${r[2] ? ' (ergänzend)' : ''}: ${r[1]}`);
+  return (p.einwirkzeitEntries || []).map(e => `▸ ${e.label}: ${e.time}`);
+}
+function tstBuildInfoBlatt(t) {
+  const p = tstProduct(t); const B = uBold; const pname = p ? p.name : 'Testprodukt';
+  const lines = [tstGreeting(t), '', `vielen Dank, dass Sie ${pname} bei sich testen. Hier finden Sie die wichtigsten Informationen zur Testung auf einen Blick.`, ''];
+  if (tstZeitraumText(t) || tstEinsatzText(t)) {
+    lines.push(B('ABLAUF DER TESTUNG'));
+    if (t.start) lines.push(`▸ Start: ${tstDate(t.start)}`);
+    if (t.zwischen) lines.push(`▸ Zwischenauswertung: ${tstDate(t.zwischen)}`);
+    if (t.ende) lines.push(`▸ Abschluss: ${tstDate(t.ende)}`);
+    if (tstEinsatzText(t)) lines.push(`▸ Einsatzort: ${tstEinsatzText(t)}`);
+    lines.push('');
+  }
+  if (p) {
+    lines.push(B('ZUM PRODUKT'), `${p.name} – ${p.kind}`);
+    if (p.summary) lines.push(p.summary);
+    const ez = tstEinwirkLines(p);
+    if (ez.length) lines.push('', B('Wirkspektrum & Einwirkzeiten'), ...ez);
+    const anl = PRODUCT_ANLEITUNG[p.id];
+    if (anl && anl.schritte) lines.push('', B('Anwendung'), ...anl.schritte.map((s, i) => `${i + 1}. ${s}`));
+    const docs = [['pif','Produktinformation'],['sdb','Sicherheitsdatenblatt'],['ba','Betriebsanweisung']].map(([k, l]) => { const u = productDocUrl(p, k, p.sizes[0]); return u ? `▸ ${l}: ${u}` : ''; }).filter(Boolean);
+    if (docs.length) lines.push('', B('Unterlagen zum Download'), ...docs);
+    lines.push('');
+  }
+  lines.push(B('WORAUF WIR ACHTEN'), 'Während der Testung interessieren uns vor allem Ihre Eindrücke zu ' + tstFragen(t.kategorie).filter(([k]) => k !== 'gesamt').map(([, l]) => l).join(', ') + '. Notieren Sie gerne alles, was Ihnen auffällt.', '');
+  lines.push('Bei Fragen während der Testung erreichen Sie mich jederzeit.', '', 'Mit freundlichen Grüßen' + (state.repName ? ',\n' + state.repName : ''));
+  return { subject: `Informationen zur Testung ${pname}`, body: lines.join('\n') };
+}
+async function tstShareWithFotos(t, subject, body) {
+  try {
+    const files = await Promise.all((t.fotos || []).map(async (d, i) => new File([await (await fetch(d)).blob()], `Testung-Foto-${i + 1}.jpg`, {type:'image/jpeg'})));
+    if (navigator.canShare && navigator.canShare({files})) await navigator.share({ files, title: subject, text: body });
+    else alert('Dieses Gerät kann Fotos nicht direkt teilen. Bitte die E-Mail öffnen und die Fotos dort anhängen.');
+  } catch (e) { /* abgebrochen */ }
+}
+async function tstAddFotos(target, fileList) {
+  const files = [...fileList].filter(f => f && /^image\//.test(f.type));
+  target.fotos = target.fotos || [];
+  for (const f of files) {
+    if (target.fotos.length >= TST_FOTO_MAX) { alert(`Maximal ${TST_FOTO_MAX} Fotos pro Testung.`); break; }
+    const data = await reklCompressFoto(f);
+    if (data) target.fotos.push(data);
+  }
+}
+function tstFotosHtml(fotos, removable) {
+  if (!(fotos || []).length) return '';
+  return `<div class="rekl-fotos">${fotos.map((d, i) => `<div class="rekl-foto"><img src="${d}" alt="Foto ${i + 1}">${removable ? `<button type="button" class="rekl-foto-x" data-tst-foto-remove="${i}" aria-label="Foto entfernen">✕</button>` : ''}</div>`).join('')}</div>`;
+}
+function tstFotoButtonsHtml() {
+  return `<div class="acq-seg"><button type="button" class="secondary-button" data-action="tst-foto-cam">📷 Foto aufnehmen</button><button type="button" class="secondary-button" data-action="tst-foto-gal">Aus Galerie</button></div>
+    <input type="file" id="tstFotoCam" accept="image/*" capture="environment" style="display:none">
+    <input type="file" id="tstFotoGal" accept="image/*" multiple style="display:none">`;
+}
+function tstHead(title, sub, eyebrow) {
+  return `<div class="section-heading acq-heading"><div><span class="eyebrow">${escapeHtml(eyebrow || 'Testprotokoll')}</span><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div></div>`;
+}
+function tstBar(nextLabel, skip) {
+  return `<nav class="acq-action-bar no-print" aria-label="Navigation Testprotokoll"><button type="button" class="secondary-button" data-action="tst-back">← Zurück</button>${nextLabel ? `<button type="button" class="primary-button" data-action="tst-next">${escapeHtml(nextLabel)} →</button>` : skip ? `<button type="button" class="secondary-button" data-action="tst-next">Überspringen →</button>` : '<span class="acq-bar-spacer"></span>'}</nav>`;
+}
+function testungScreen() {
+  if (!state.testungen) tstLoadList();
+  const view = state.tstView || 'list';
+  if (view === 'wizard' && state.tst) return tstWizardScreen();
+  if (view === 'detail' && tstById(state.tstSelected)) return tstDetailScreen(tstById(state.tstSelected));
+  if (view === 'report' && tstById(state.tstSelected)) return tstReportScreen(tstById(state.tstSelected));
+  if (view === 'info' && tstById(state.tstSelected)) return tstInfoScreen(tstById(state.tstSelected));
+  return tstListScreen();
+}
+function tstListScreen() {
+  const list = state.testungen || [];
+  const card = t => {
+    const p = tstProduct(t); const st = tstStatus(t);
+    const cls = /fällig/.test(st) ? 'due' : st === 'Abgeschlossen' ? 'done' : '';
+    return `<button type="button" class="tst-item" data-tst-open="${escapeHtml(t.id)}"><span><strong>${escapeHtml(tstLabel(t))}</strong><small>${escapeHtml(p ? p.name : 'Produkt offen')}${t.start ? ' · ab ' + escapeHtml(tstDate(t.start)) : ''}</small></span><span class="tst-status ${cls}">${escapeHtml(st)}</span><b>›</b></button>`;
+  };
+  const open = list.filter(t => !tstHasReport(t, 'end'));
+  const done = list.filter(t => tstHasReport(t, 'end'));
+  return `<main class="page advisor-page acq-page">
+    ${tstHead('Testprotokoll', 'Produkttestung beim Kunden Schritt für Schritt erfassen – je Frage ein Klick, alles optional.')}
+    ${state.tst ? `<div class="acq-open-bar no-print"><span>Entwurf: <strong>${escapeHtml(tstLabel(state.tst))}</strong></span><button type="button" class="secondary-button compact" data-action="tst-resume">Weiter</button></div>` : ''}
+    <section class="acq-restart-wrap"><button type="button" class="acq-action" data-action="tst-new"><span class="acq-action-main"><strong>Neue Testung anlegen</strong><small>Branche, Kunde, Produkt, Fragen, Zeitraum</small></span><b aria-hidden="true">›</b></button></section>
+    ${open.length ? `<p class="notiz-baustein-label" style="margin-top:18px">Laufend (${open.length})</p><div class="tst-list">${open.map(card).join('')}</div>` : ''}
+    ${done.length ? `<p class="notiz-baustein-label" style="margin-top:18px">Abgeschlossen (${done.length})</p><div class="tst-list">${done.map(card).join('')}</div>` : ''}
+    ${!list.length ? '<p class="muted-copy" style="margin-top:14px">Noch keine Testungen gespeichert.</p>' : ''}
+  </main>`;
+}
+function tstWizardScreen() {
+  const t = state.tst;
+  const steps = tstSteps(t); const idx = steps.indexOf(t.step);
+  const progress = `<div class="tst-progress" aria-hidden="true"><span style="width:${Math.round(((idx + 1) / steps.length) * 100)}%"></span></div>`;
+  const eyebrow = 'Testprotokoll' + (t.branche ? ' · ' + t.branche : '');
+  const tile = (attr, label, sel, sub) => `<button class="category-card akquise ${sel ? 'selected' : ''}" ${attr}><span><strong>${escapeHtml(label)}</strong>${sub ? `<small>${escapeHtml(sub)}</small>` : ''}</span><b>›</b></button>`;
+  const wrap = (inner, bar) => `<main class="page advisor-page acq-page">${progress}${inner}${bar}</main>`;
+  if (t.step === 'branche') {
+    return wrap(`${tstHead('Um welche Branche geht es?', 'Ein Klick genügt – es geht direkt weiter.', eyebrow)}
+      <section class="advisor-card"><div class="category-grid">${orderedBranchen().map(b => tile(`data-tst-branche="${escapeHtml(b)}"`, b, t.branche === b)).join('')}</div></section>`, tstBar('', true));
+  }
+  if (t.step === 'kunde') {
+    const inp = (id, field, label, type = 'text', wide = false) => `<div class="${wide ? 'wide' : ''}"><label for="${id}">${label}</label><input id="${id}" data-tst-field="${field}" type="${type}" value="${escapeHtml(t[field] || '')}"></div>`;
+    return wrap(`${tstHead('Kunde & Standort', 'Per Standort oder Kundennummer übernehmen – alles optional.', eyebrow)}
+      <section class="advisor-card">
+        <div class="wide location-actions"><button type="button" class="secondary-button compact" data-action="tst-locate" ${t.locating ? 'disabled' : ''}>${icon('pin')}<span>${t.locating ? 'Standort wird ermittelt…' : 'Aktuellen Standort übernehmen'}</span></button></div>
+        ${t.locateError ? `<p class="region-login-error">${escapeHtml(t.locateError)}</p>` : ''}
+        <div class="new-customer-form">
+          <div class="wide"><label for="tstKundenNr">Kundennummer (optional)</label><div class="tst-inline"><input id="tstKundenNr" data-tst-field="kundenNr" type="text" value="${escapeHtml(t.kundenNr)}"><button type="button" class="secondary-button compact" data-action="tst-kdnr">Übernehmen</button></div>${state.tstKdMsg ? `<small class="muted-copy">${escapeHtml(state.tstKdMsg)}</small>` : ''}</div>
+          ${inp('tstFirma','firma','Firma / Einrichtung','text',true)}
+          ${inp('tstStrasse','strasse','Straße')}${inp('tstHausnummer','hausnummer','Hausnummer')}
+          ${inp('tstPlz','plz','PLZ')}${inp('tstOrt','ort','Ort')}
+        </div>
+        <p class="notiz-baustein-label" style="margin-top:14px">Ansprechpartner</p>
+        <div class="acq-seg"><button type="button" class="filter-chip ${t.anrede==='Herr'?'active':''}" data-tst-anrede="Herr">Herr</button><button type="button" class="filter-chip ${t.anrede==='Frau'?'active':''}" data-tst-anrede="Frau">Frau</button></div>
+        <div class="new-customer-form" style="margin-top:10px">
+          ${inp('tstVorname','vorname','Vorname')}${inp('tstNachname','nachname','Nachname')}
+          ${inp('tstTelefon','telefon','Telefon','tel')}${inp('tstEmail','email','E-Mail','email')}
+        </div>
+      </section>`, tstBar('Weiter'));
+  }
+  if (t.step === 'kategorie') {
+    return wrap(`${tstHead('Welche Produktkategorie wird getestet?', '', eyebrow)}
+      <section class="advisor-card"><div class="category-grid">${TST_KATEGORIEN.map(([k, l]) => `<button class="category-card ${k} ${t.kategorie === k ? 'selected' : ''}" data-tst-kat="${k}"><span class="category-icon">${icon(k)}</span><span><strong>${escapeHtml(l)}</strong></span><b>›</b></button>`).join('')}</div></section>`, tstBar(''));
+  }
+  if (t.step === 'produkt') {
+    const pool = PRODUCTS.filter(p => p.category === t.kategorie && !p.discontinued);
+    const favIds = new Set(state.favorites.map(f => f.id));
+    const list = t.suche.trim() ? pool.filter(p => matchesQuery(`${p.name} ${p.kind} ${p.sku || ''}`, t.suche)) : pool.slice().sort((a, b) => (favIds.has(b.id) - favIds.has(a.id)));
+    return wrap(`${tstHead('Welches Produkt wird getestet?', 'Antippen – es geht direkt weiter.', eyebrow)}
+      <section class="advisor-card">
+        <label class="search-box">${icon('search')}<input id="tstSuche" type="text" value="${escapeHtml(t.suche)}" placeholder="Produktname oder Artikelnummer"></label>
+        <div class="tst-prod-list">${list.slice(0, 60).map(p => `<button type="button" class="tst-prod ${t.produktId === p.id ? 'active' : ''}" data-tst-prod="${p.id}"><span style="--dot:${p.color}"></span><span><strong>${favIds.has(p.id) ? '★ ' : ''}${escapeHtml(p.name)}</strong><small>${escapeHtml(p.kind)}</small></span></button>`).join('') || '<p class="muted-copy">Kein Produkt gefunden.</p>'}</div>
+      </section>`, tstBar(''));
+  }
+  if (t.step === 'bisher') {
+    const opts = [...COMPETITOR_COMPANIES.map(c => [c.id, c.name]), ['andere','Anderer Hersteller'], ['keins','Kein Produkt / unbekannt']];
+    return wrap(`${tstHead('Was wird bisher eingesetzt?', 'Hersteller antippen.', eyebrow)}
+      <section class="advisor-card"><div class="acq-stack">${opts.map(([k, l]) => `<button type="button" class="tst-choice ${t.bisherFirma === k ? 'active' : ''}" data-tst-bisher="${k}">${escapeHtml(l)}</button>`).join('')}</div></section>`, tstBar('', true));
+  }
+  if (t.step === 'bisherProdukt') {
+    const comp = t.bisherFirma !== 'andere';
+    const rows = comp ? Object.values(COMPETITOR_PRODUCTS).filter(c => c.company === t.bisherFirma && (!t.kategorie || c.area === t.kategorie)) : [];
+    return wrap(`${tstHead('Welches Produkt genau?', comp ? 'Antippen oder unten eintragen.' : 'Hersteller und Produkt eintragen.', eyebrow)}
+      <section class="advisor-card">
+        ${rows.length ? `<div class="acq-stack">${rows.map(c => `<button type="button" class="tst-choice ${t.bisherProdukt === c.name ? 'active' : ''}" data-tst-bisherprod="${escapeHtml(c.name)}">${escapeHtml(c.name)}<small>${escapeHtml(c.kind || '')}</small></button>`).join('')}</div>` : ''}
+        ${comp ? '' : `<label class="modal-field wide" style="display:block;margin-top:12px"><span class="notiz-baustein-label">Hersteller</span><input id="tstBisherHersteller" data-tst-field="bisherHersteller" type="text" value="${escapeHtml(t.bisherHersteller)}"></label>`}
+        <label class="modal-field wide" style="display:block;margin-top:12px"><span class="notiz-baustein-label">Produkt (Freitext)</span><input id="tstBisherProdukt" data-tst-field="bisherProdukt" type="text" value="${escapeHtml(t.bisherProdukt)}"></label>
+      </section>`, tstBar('Weiter'));
+  }
+  if (t.step === 'einsatzort') {
+    return wrap(`${tstHead('Wo wird getestet?', 'Einsatzort antippen – Station oder Raum optional vorher eintragen.', eyebrow)}
+      <section class="advisor-card">
+        <label class="modal-field wide" style="display:block;margin-bottom:12px"><span class="notiz-baustein-label">Station / Raum (optional)</span><input id="tstEinsatzDetail" data-tst-field="einsatzDetail" type="text" value="${escapeHtml(t.einsatzDetail)}" placeholder="z. B. Station 3B"></label>
+        <div class="acq-stack acq-grid2">${(TST_EINSATZORTE[t.kategorie] || TST_EINSATZORTE.surface).map(o => `<button type="button" class="tst-choice ${t.einsatzort === o ? 'active' : ''}" data-tst-ort="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join('')}</div>
+      </section>`, tstBar('', true));
+  }
+  if (/^q\d+$/.test(t.step)) {
+    const qs = tstFragen(t.kategorie); const qi = +t.step.slice(1); const [k, label, frage] = qs[qi] || [];
+    const cur = +(t.ratings[k] || 0);
+    return wrap(`${tstHead(escapeHtml(frage || ''), `Frage ${qi + 1} von ${qs.length} · ${escapeHtml(label || '')}`, eyebrow)}
+      <section class="advisor-card tst-stars-card">
+        <div class="tst-stars" role="group" aria-label="${escapeHtml(label || '')}">${[1,2,3,4,5].map(n => `<button type="button" class="tst-star ${n <= cur ? 'on' : ''}" data-tst-rate="${n}" aria-label="${n} von 5 Sternen">★</button>`).join('')}</div>
+        <div class="tst-stars-legend"><span>schlecht</span><span>sehr gut</span></div>
+        ${cur ? `<button type="button" class="secondary-button compact" data-tst-rate="0" style="margin-top:12px">Bewertung entfernen</button>` : ''}
+      </section>`, tstBar('', true));
+  }
+  if (t.step === 'zeitraum') {
+    const d = (field, label) => `<label class="modal-field wide" style="display:block;margin-bottom:12px"><span class="notiz-baustein-label">${label}</span><input id="tst_${field}" data-tst-field="${field}" type="date" value="${escapeHtml(t[field] || '')}"></label>`;
+    return wrap(`${tstHead('Zeitraum der Testung', 'Alles optional. Zum Zwischen- und Enddatum erinnert die App an den Bericht.', eyebrow)}
+      <section class="advisor-card">${d('start','Startdatum')}${d('zwischen','Zwischenauswertung')}${d('ende','Enddatum')}
+        <div class="acq-seg">${[14, 28, 42].map(n => `<button type="button" class="filter-chip" data-tst-dauer="${n}">${n / 7} Wochen</button>`).join('')}</div>
+        <p class="muted-copy" style="margin-top:6px">Schnellauswahl setzt Ende ab Start und Zwischenauswertung zur Hälfte.</p>
+      </section>`, tstBar('Weiter'));
+  }
+  if (t.step === 'notizen') {
+    return wrap(`${tstHead('Kundenfragen & Notizen', 'Fragen oder Anmerkungen des Kunden zur Testung – einsprechen oder tippen. Weitere Notizen später jederzeit möglich.', eyebrow)}
+      <section class="advisor-card">
+        <label class="modal-field wide" style="display:block"><textarea id="tstNotiz" data-tst-field="notiz" rows="5" placeholder="z. B. Frage zur Materialverträglichkeit auf Tablets …">${escapeHtml(t.notiz)}</textarea></label>
+        <p class="notiz-baustein-label" style="margin-top:16px">Fotos (optional)</p>
+        ${tstFotoButtonsHtml()}${tstFotosHtml(t.fotos, true)}
+      </section>`, tstBar('Testung speichern'));
+  }
+  return tstListScreen();
+}
+function tstDetailScreen(t) {
+  const p = tstProduct(t); const st = tstStatus(t);
+  const kv = (k, v) => v ? `<div class="tst-kv"><span>${escapeHtml(k)}</span><strong>${escapeHtml(v)}</strong></div>` : '';
+  const person = [t.anrede, t.vorname, t.nachname].filter(Boolean).join(' ').trim();
+  const ratings = tstFragen(t.kategorie).filter(([k]) => t.ratings && t.ratings[k]);
+  const prompt = state.tstReportPrompt === t.id ? `<section class="advisor-card tst-prompt"><h2>Testung gespeichert ✓</h2><p>Möchtest du jetzt einen Bericht erstellen?</p><div class="acq-seg"><button type="button" class="primary-button compact" data-tst-report="zwischen">Zwischenbericht</button><button type="button" class="primary-button compact" data-tst-report="end">Endbericht</button><button type="button" class="secondary-button compact" data-action="tst-prompt-close">Später</button></div></section>` : '';
+  return `<main class="page advisor-page acq-page">
+    ${tstHead(escapeHtml(tstLabel(t)), escapeHtml((p ? p.name : 'Produkt offen') + ' · ' + st))}
+    ${prompt}
+    <section class="advisor-card">
+      ${kv('Branche', t.branche)}${kv('KD-Nr.', t.kundenNr)}${kv('Ansprechpartner', person)}${kv('Kontakt', [t.telefon, t.email].filter(Boolean).join(' · '))}
+      ${kv('Adresse', [[t.strasse, t.hausnummer].filter(Boolean).join(' '), [t.plz, t.ort].filter(Boolean).join(' ')].filter(Boolean).join(', '))}
+      ${kv('Einsatzort', tstEinsatzText(t))}${kv('Bisher', tstBisherText(t))}${kv('Zeitraum', tstZeitraumText(t))}
+      ${(t.berichte || []).length ? kv('Berichte', t.berichte.map(b => (b.typ === 'end' ? 'Endbericht ' : 'Zwischenbericht ') + tstDate(b.datum)).join(', ')) : ''}
+    </section>
+    ${ratings.length ? `<section class="advisor-card" style="margin-top:14px"><p class="notiz-baustein-label">Bewertung · Ø ${escapeHtml(tstAvg(t))} von 5</p>${ratings.map(([k, l]) => `<div class="tst-rating-row"><span>${escapeHtml(l)}</span><span class="tst-rating-stars">${tstStars(t.ratings[k])}</span></div>`).join('')}</section>` : ''}
+    <section class="advisor-card" style="margin-top:14px">
+      <p class="notiz-baustein-label">Kundenfragen & Notizen</p>
+      ${(t.notizen || []).map((n, i) => `<div class="tst-note"><small>${escapeHtml(tstDate(n.datum))}</small><p>${escapeHtml(n.text)}</p><button type="button" class="rekl-foto-x" data-tst-note-remove="${i}" aria-label="Notiz entfernen">✕</button></div>`).join('') || '<p class="muted-copy">Noch keine Notizen.</p>'}
+      <label class="modal-field wide" style="display:block;margin-top:10px"><textarea id="tstNewNote" rows="3" placeholder="Neue Frage oder Notiz – einsprechen oder tippen"></textarea></label>
+      <button type="button" class="secondary-button compact" data-action="tst-note-add" style="margin-top:8px">Notiz hinzufügen</button>
+      <p class="notiz-baustein-label" style="margin-top:16px">Fotos (${(t.fotos || []).length}/${TST_FOTO_MAX})</p>
+      ${tstFotoButtonsHtml()}${tstFotosHtml(t.fotos, true)}
+    </section>
+    <section class="acq-restart-wrap tst-actions">
+      <button type="button" class="acq-action" data-tst-report="zwischen"><span class="acq-action-main"><strong>Zwischenbericht</strong><small>CRM-Eintrag und/oder an den Kunden</small></span><b>›</b></button>
+      <button type="button" class="acq-action" data-tst-report="end"><span class="acq-action-main"><strong>Endbericht</strong><small>Abschluss mit Fazit und Ergebnis</small></span><b>›</b></button>
+      <button type="button" class="acq-action neutral" data-action="tst-info"><span class="acq-action-main"><strong>Info-Blatt an den Kunden</strong><small>Ablauf, Anwendung, Einwirkzeiten, Unterlagen</small></span><b>›</b></button>
+      <button type="button" class="acq-action neutral" data-action="tst-edit"><span class="acq-action-main"><strong>Protokoll bearbeiten</strong><small>Alle Schritte erneut durchgehen</small></span><b>›</b></button>
+    </section>
+    <button type="button" class="secondary-button compact tst-delete" data-action="tst-delete">Testung löschen</button>
+    <nav class="acq-action-bar no-print"><button type="button" class="secondary-button" data-action="tst-to-list">← Alle Testungen</button><span class="acq-bar-spacer"></span></nav>
+  </main>`;
+}
+function tstMailBlock(prefix, mail, to, extraBtns) {
+  return `<label class="modal-field wide" style="display:block;margin-bottom:12px"><span class="notiz-baustein-label">Betreff</span><input id="${prefix}Subject" type="text" value="${escapeHtml(mail.subject)}"></label>
+    <label class="modal-field wide" style="display:block"><span class="notiz-baustein-label">Text</span><textarea id="${prefix}Body" rows="14">${escapeHtml(mail.body)}</textarea></label>
+    ${to ? sendToHint(to) : ''}
+    <div class="acq-send-actions">${extraBtns}</div>`;
+}
+function tstReportScreen(t) {
+  const r = state.tstReport || {}; const end = r.typ === 'end';
+  const label = end ? 'Endbericht' : 'Zwischenbericht';
+  const crm = tstBuildCrm(t, r.typ, r.fazit, r.ergebnis);
+  const cust = tstBuildCustomerReport(t, r.typ, r.fazit);
+  const fotos = (t.fotos || []).length;
+  return `<main class="page advisor-page acq-page">
+    ${tstHead(label, escapeHtml(tstLabel(t)) + ' – Fazit optional, dann speichern oder senden.')}
+    <section class="advisor-card">
+      ${end ? `<p class="notiz-baustein-label">Ergebnis</p><div class="acq-stack">${TST_ERGEBNISSE.map(e => `<button type="button" class="tst-choice ${r.ergebnis === e ? 'active' : ''}" data-tst-ergebnis="${escapeHtml(e)}">${escapeHtml(e)}</button>`).join('')}</div>` : ''}
+      <label class="modal-field wide" style="display:block;margin-top:12px"><span class="notiz-baustein-label">Fazit (optional)</span><textarea id="tstFazit" rows="4" placeholder="Kurzes Fazit – einsprechen oder tippen">${escapeHtml(r.fazit || '')}</textarea></label>
+      <button type="button" class="secondary-button compact" data-action="tst-fazit-apply" style="margin-top:8px">Fazit in Texte übernehmen</button>
+    </section>
+    <section class="advisor-card" style="margin-top:14px">
+      <h2 class="tst-sub">CRM-Eintrag ${r.crmDone ? '✓' : ''}</h2>
+      ${tstMailBlock('tstCrm', crm, myOwnEmail(), `<button type="button" class="primary-button" data-action="tst-crm-send">${icon('pm')}<span>Als CRM-Eintrag speichern</span></button><button type="button" class="secondary-button" data-tst-copy="tstCrm">${icon('copy')}<span>Text kopieren</span></button>`)}
+    </section>
+    <section class="advisor-card" style="margin-top:14px">
+      <h2 class="tst-sub">An den Kunden ${r.custDone ? '✓' : ''}</h2>
+      ${t.email ? '' : '<p class="muted-copy">Keine E-Mail-Adresse hinterlegt – Empfänger im Mailprogramm eintragen.</p>'}
+      ${tstMailBlock('tstCust', cust, t.email, `<button type="button" class="primary-button" data-action="tst-cust-send">${icon('talk')}<span>An E-Mail-Programm übergeben</span></button>${fotos ? `<button type="button" class="secondary-button" data-tst-share="tstCust">📎 Mit Fotos teilen</button>` : ''}<button type="button" class="secondary-button" data-tst-copy="tstCust">${icon('copy')}<span>Text kopieren</span></button>`)}
+      ${fotos ? `<p class="muted-copy" style="margin-top:8px">Fotos werden per Mail-Link nicht automatisch angehängt – dafür „Mit Fotos teilen“ nutzen.</p>` : ''}
+    </section>
+    <nav class="acq-action-bar no-print"><button type="button" class="secondary-button" data-action="tst-to-detail">← Zurück</button><button type="button" class="primary-button" data-action="tst-report-done">${label} abschließen</button></nav>
+  </main>`;
+}
+function tstInfoScreen(t) {
+  const mail = tstBuildInfoBlatt(t);
+  return `<main class="page advisor-page acq-page">
+    ${tstHead('Info-Blatt für den Kunden', 'Ablauf, Anwendung, Einwirkzeiten und Unterlagen – vor dem Senden anpassen.')}
+    <section class="advisor-card">
+      ${t.email ? '' : '<p class="muted-copy">Keine E-Mail-Adresse hinterlegt – Empfänger im Mailprogramm eintragen.</p>'}
+      ${tstMailBlock('tstInfo', mail, t.email, `<button type="button" class="primary-button" data-action="tst-info-send">${icon('talk')}<span>An E-Mail-Programm übergeben</span></button><button type="button" class="secondary-button" data-tst-copy="tstInfo">${icon('copy')}<span>Text kopieren</span></button>`)}
+    </section>
+    <nav class="acq-action-bar no-print"><button type="button" class="secondary-button" data-action="tst-to-detail">← Zurück</button><span class="acq-bar-spacer"></span></nav>
+  </main>`;
+}
+// Erinnerung beim App-Start: Zwischen-/Enddatum erreicht und Bericht noch offen.
+var tstDueChecked = false;
+function tstDueModal() {
+  const d = state.tstDuePrompt; if (!d) return '';
+  const t = tstById(d.id); if (!t) return '';
+  const p = tstProduct(t);
+  return `<div class="modal-overlay" data-tst-due-overlay>
+    <div class="modal-card" style="width:min(480px,100%)">
+      <button type="button" class="modal-close" data-action="tst-due-close" aria-label="Schließen">×</button>
+      <h2>${d.typ === 'end' ? 'Endbericht' : 'Zwischenbericht'} fällig</h2>
+      <p>Testung <strong>${escapeHtml(tstLabel(t))}</strong>${p ? ' – ' + escapeHtml(p.name) : ''}${(d.typ === 'end' ? t.ende : t.zwischen) ? ' (' + escapeHtml(tstDate(d.typ === 'end' ? t.ende : t.zwischen)) + ')' : ''}. Jetzt Bericht erstellen?</p>
+      <div class="modal-choices">
+        <button type="button" class="modal-choice" style="justify-content:center" data-action="tst-due-open">Bericht erstellen</button>
+        <button type="button" class="modal-choice" style="justify-content:center" data-action="tst-due-close">Später</button>
+      </div>
+    </div>
+  </div>`;
+}
+function tstCheckDue() {
+  if (tstDueChecked || state.screen !== 'menu' || state.customerMode || state.activeProfile !== 'sales' || inMesseContext()) return;
+  tstDueChecked = true;
+  if (!state.testungen) tstLoadList();
+  const due = tstDue();
+  if (due.length) state.tstDuePrompt = { id: due[0].t.id, typ: due[0].typ };
+}
+function tstOpenReport(t, typ) {
+  const last = (t.berichte || []).filter(b => b.typ === typ).slice(-1)[0];
+  state.tstSelected = t.id; state.tstView = 'report'; state.tstReportPrompt = null;
+  state.tstReport = { typ, fazit: last ? last.fazit || '' : '', ergebnis: last ? last.ergebnis || '' : '', crmDone:false, custDone:false };
+}
+function testungBind() {
+  document.querySelectorAll('[data-action="tst-due-close"]').forEach(b => b.addEventListener('click', () => { state.tstDuePrompt = null; render(); }));
+  $('[data-tst-due-overlay]')?.addEventListener('click', e => { if (e.target.matches('[data-tst-due-overlay]')) { state.tstDuePrompt = null; render(); } });
+  $('[data-action="tst-due-open"]')?.addEventListener('click', () => { const d = state.tstDuePrompt; state.tstDuePrompt = null; const t = tstById(d.id); if (t) { tstOpenReport(t, d.typ); state.screen = 'testung'; } render(); window.scrollTo(0, 0); });
+  if (state.screen !== 'testung') return;
+  const t = state.tst;
+  const go = () => { render(); window.scrollTo(0, 0); };
+  document.querySelectorAll('[data-tst-field]').forEach(el => el.addEventListener('input', () => { if (state.tst) { state.tst[el.dataset.tstField] = el.value; tstPersistDraft(); } }));
+  $('[data-action="tst-new"]')?.addEventListener('click', () => { tstStart(); tstPersistDraft(); go(); });
+  $('[data-action="tst-resume"]')?.addEventListener('click', () => { state.tstView = 'wizard'; go(); });
+  document.querySelectorAll('[data-tst-open]').forEach(b => b.addEventListener('click', () => { state.tstSelected = b.dataset.tstOpen; state.tstView = 'detail'; state.tstReportPrompt = null; go(); }));
+  $('[data-action="tst-back"]')?.addEventListener('click', () => { tstBack(); tstPersistDraft(); go(); });
+  $('[data-action="tst-next"]')?.addEventListener('click', () => { tstNext(); tstPersistDraft(); go(); });
+  if (t && state.tstView === 'wizard') {
+    document.querySelectorAll('[data-tst-branche]').forEach(b => b.addEventListener('click', () => { t.branche = b.dataset.tstBranche; tstNext(); tstPersistDraft(); go(); }));
+    document.querySelectorAll('[data-tst-anrede]').forEach(b => b.addEventListener('click', () => { t.anrede = t.anrede === b.dataset.tstAnrede ? '' : b.dataset.tstAnrede; tstPersistDraft(); render(); }));
+    $('[data-action="tst-locate"]')?.addEventListener('click', async () => {
+      t.locating = true; t.locateError = ''; render();
+      try { const pos = await getMyLocation(); Object.assign(t, await reverseGeocode(pos.lat, pos.lng)); }
+      catch (e) { t.locateError = e.message || 'Standort konnte nicht ermittelt werden.'; }
+      t.locating = false; tstPersistDraft(); render();
+    });
+    $('[data-action="tst-kdnr"]')?.addEventListener('click', () => {
+      const nr = (t.kundenNr || '').trim().toLowerCase();
+      const c = nr && ((state.one && state.one.contacts) || []).find(x => (x.kundenNr || '').trim().toLowerCase() === nr);
+      if (c) { Object.assign(t, { firma: c.name || t.firma, strasse: c.strasse || t.strasse, hausnummer: c.hausnummer || t.hausnummer, plz: c.plz || t.plz, ort: c.ort || t.ort, telefon: c.telefon || t.telefon, email: c.email || t.email }); if (c.branche && !t.branche) t.branche = c.branche; state.tstKdMsg = 'Kundendaten übernommen.'; }
+      else state.tstKdMsg = nr ? 'Kundennummer nicht in deinen Kontakten gefunden – bitte Daten eintragen.' : 'Bitte Kundennummer eintragen.';
+      tstPersistDraft(); render();
+    });
+    document.querySelectorAll('[data-tst-kat]').forEach(b => b.addEventListener('click', () => { if (t.kategorie !== b.dataset.tstKat) { t.kategorie = b.dataset.tstKat; t.produktId = ''; t.ratings = {}; t.einsatzort = ''; } tstNext(); tstPersistDraft(); go(); }));
+    const s = $('#tstSuche'); if (s) s.addEventListener('input', () => { t.suche = s.value; debouncedRender(); });
+    document.querySelectorAll('[data-tst-prod]').forEach(b => b.addEventListener('click', () => { t.produktId = b.dataset.tstProd; t.suche = ''; tstNext(); tstPersistDraft(); go(); }));
+    document.querySelectorAll('[data-tst-bisher]').forEach(b => b.addEventListener('click', () => { if (t.bisherFirma !== b.dataset.tstBisher) { t.bisherProdukt = ''; t.bisherHersteller = ''; } t.bisherFirma = b.dataset.tstBisher; tstNext(); tstPersistDraft(); go(); }));
+    document.querySelectorAll('[data-tst-bisherprod]').forEach(b => b.addEventListener('click', () => { t.bisherProdukt = b.dataset.tstBisherprod; tstNext(); tstPersistDraft(); go(); }));
+    document.querySelectorAll('[data-tst-ort]').forEach(b => b.addEventListener('click', () => { t.einsatzort = b.dataset.tstOrt; tstNext(); tstPersistDraft(); go(); }));
+    document.querySelectorAll('[data-tst-rate]').forEach(b => b.addEventListener('click', () => {
+      const [k] = tstFragen(t.kategorie)[+t.step.slice(1)] || []; const n = +b.dataset.tstRate;
+      if (k) { if (n) t.ratings[k] = n; else delete t.ratings[k]; }
+      if (n) tstNext(); tstPersistDraft(); go();
+    }));
+    document.querySelectorAll('[data-tst-dauer]').forEach(b => b.addEventListener('click', () => {
+      const base = t.start ? new Date(t.start + 'T12:00:00') : new Date(); if (!t.start) t.start = base.toISOString().slice(0,10);
+      const n = +b.dataset.tstDauer; const add = d => { const x = new Date(base); x.setDate(x.getDate() + d); return x.toISOString().slice(0,10); };
+      t.ende = add(n); t.zwischen = add(Math.round(n / 2)); tstPersistDraft(); render();
+    }));
+  }
+  // Fotos (Entwurf oder gespeicherte Testung)
+  const fotoTarget = () => state.tstView === 'wizard' ? state.tst : tstById(state.tstSelected);
+  $('[data-action="tst-foto-cam"]')?.addEventListener('click', () => $('#tstFotoCam')?.click());
+  $('[data-action="tst-foto-gal"]')?.addEventListener('click', () => $('#tstFotoGal')?.click());
+  ['#tstFotoCam', '#tstFotoGal'].forEach(sel => { const inp = $(sel); if (inp) inp.addEventListener('change', async () => { const tg = fotoTarget(); if (!tg) return; await tstAddFotos(tg, inp.files); if (state.tstView === 'wizard') tstPersistDraft(); else tstSaveList(); render(); }); });
+  document.querySelectorAll('[data-tst-foto-remove]').forEach(b => b.addEventListener('click', () => { const tg = fotoTarget(); if (!tg) return; tg.fotos.splice(+b.dataset.tstFotoRemove, 1); if (state.tstView === 'wizard') tstPersistDraft(); else tstSaveList(); render(); }));
+  // Detail
+  const cur = tstById(state.tstSelected);
+  $('[data-action="tst-to-list"]')?.addEventListener('click', () => { state.tstView = 'list'; state.tstReportPrompt = null; go(); });
+  $('[data-action="tst-to-detail"]')?.addEventListener('click', () => { state.tstView = 'detail'; go(); });
+  $('[data-action="tst-prompt-close"]')?.addEventListener('click', () => { state.tstReportPrompt = null; render(); });
+  document.querySelectorAll('[data-tst-report]').forEach(b => b.addEventListener('click', () => { if (cur) { tstOpenReport(cur, b.dataset.tstReport); go(); } }));
+  $('[data-action="tst-info"]')?.addEventListener('click', () => { state.tstView = 'info'; go(); });
+  $('[data-action="tst-edit"]')?.addEventListener('click', () => { if (cur) { tstStart(cur.id); tstPersistDraft(); go(); } });
+  $('[data-action="tst-delete"]')?.addEventListener('click', () => { if (cur && confirm(`Testung „${tstLabel(cur)}“ wirklich löschen?`)) { state.testungen = state.testungen.filter(x => x.id !== cur.id); tstSaveList(); state.tstView = 'list'; go(); } });
+  $('[data-action="tst-note-add"]')?.addEventListener('click', () => { const v = ($('#tstNewNote')?.value || '').trim(); if (cur && v) { cur.notizen = cur.notizen || []; cur.notizen.push({ datum: tstToday(), text: v }); tstSaveList(); render(); } });
+  document.querySelectorAll('[data-tst-note-remove]').forEach(b => b.addEventListener('click', () => { if (cur) { cur.notizen.splice(+b.dataset.tstNoteRemove, 1); tstSaveList(); render(); } }));
+  // Bericht
+  const r = state.tstReport;
+  const fz = $('#tstFazit'); if (fz && r) fz.addEventListener('input', () => { r.fazit = fz.value; });
+  document.querySelectorAll('[data-tst-ergebnis]').forEach(b => b.addEventListener('click', () => { if (r) { r.ergebnis = r.ergebnis === b.dataset.tstErgebnis ? '' : b.dataset.tstErgebnis; render(); } }));
+  $('[data-action="tst-fazit-apply"]')?.addEventListener('click', () => render());
+  const val = id => ($('#' + id)?.value || '');
+  document.querySelectorAll('[data-tst-copy]').forEach(b => b.addEventListener('click', async () => { const p = b.dataset.tstCopy; try { await navigator.clipboard.writeText(val(p + 'Subject') + '\n\n' + val(p + 'Body')); b.querySelector('span') && (b.querySelector('span').textContent = 'Kopiert ✓'); } catch (e) {} }));
+  document.querySelectorAll('[data-tst-share]').forEach(b => b.addEventListener('click', () => { const p = b.dataset.tstShare; if (cur) tstShareWithFotos(cur, val(p + 'Subject'), val(p + 'Body')); if (r) r.custDone = true; }));
+  const saveReport = () => { if (!cur || !r) return; cur.berichte = (cur.berichte || []).filter(b => !(b.typ === r.typ && b.datum === tstToday())); cur.berichte.push({ typ: r.typ, datum: tstToday(), fazit: r.fazit || '', ergebnis: r.ergebnis || '' }); tstSaveList(); };
+  $('[data-action="tst-crm-send"]')?.addEventListener('click', () => { openMailto(val('tstCrmSubject'), val('tstCrmBody'), myOwnEmail()); r.crmDone = true; saveReport(); render(); });
+  $('[data-action="tst-cust-send"]')?.addEventListener('click', () => { openCustomerMail(val('tstCustSubject'), val('tstCustBody'), (cur && cur.email) || ''); r.custDone = true; saveReport(); render(); });
+  $('[data-action="tst-report-done"]')?.addEventListener('click', () => { saveReport(); state.tstView = 'detail'; state.tstReport = null; go(); });
+  $('[data-action="tst-info-send"]')?.addEventListener('click', () => { openCustomerMail(val('tstInfoSubject'), val('tstInfoBody'), (cur && cur.email) || ''); });
+}
+// ===================== Ende Testprotokoll =====================
+
+tstLoadList(); tstRestoreDraft();
+
 function bind() {
   quizBind();
   acqMailTypBind();
+  testungBind();
   wettbewerberBind();
   document.querySelectorAll('[data-akt-branche]').forEach(b => b.addEventListener('click', () => { setAktBranche(b.dataset.aktBranche); state.brancheAsked = true; state.screen = 'menu'; render(); }));
   $('[data-action="open-tipps"]')?.addEventListener('click', () => { state.screen = 'tipps'; render(); window.scrollTo(0, 0); });
@@ -8257,7 +8827,7 @@ function bind() {
   $('[data-action="sync-prices"]')?.addEventListener('click', () => syncLivePrices(true));
   $('[data-action="sync-facts"]')?.addEventListener('click', () => syncLiveFacts(true));
   document.querySelectorAll('[data-action="customer-mode"]').forEach(button => button.onclick = () => { state.customerMode=!state.customerMode; sessionStorage.setItem('customerMode', String(state.customerMode)); if(state.customerMode && state.screen==='competition') state.screen='menu'; if(!state.customerMode && state.activeProfile==='sales' && can('sales') && !inMesseContext()) state.visitEndPrompt = true; render(); });
-  document.querySelectorAll('[data-category]').forEach(button => button.onclick = () => { const key=button.dataset.category; if(key==='favorites'){state.screen='favorites';render();return;} if(key==='settings'){state.screen='settings';render();return;} if(key==='competition'&&state.customerMode){alert('Der Wettbewerbsvergleich ist im Kundenmodus gesperrt.');return;} if(key==='summary'){startSummaryFlow();render();return;} if(key==='kundenbesuch'){startKundenbesuchFlow();render();return;} if(key==='angebot'){startAngebotFlow();render();return;} if(key==='meinekontakte'){oneDeepLink('mine');return;} if(key==='smartmailing'){oneDeepLink('mailing');return;} if(key==='akquise'){ if (!acqHasData()) acqReset(); state.previousScreen = null; state.screen='akquise'; render(); return;} if(key==='reklamation'){ if (!reklHasData()) reklReset(); state.previousScreen = null; state.screen='reklamation'; render(); return;} if(key==='aktionen'){state.aktionOpen=null; state.screen='aktionen'; render(); return;} if(key==='wettbewerber'){state.cmpAutofocus=true;} if(['advisor','wirkspektrum','quiz','wettbewerber','recent','compare','competition','talk','offer','report','dashboard','messe','pm','kol','konzepte','aroundme','ideenschmiede'].includes(key)){state.screen=key; render(); return;} state.previousScreen = state.screen === 'messe' ? 'messe' : null; state.category=key; state.screen='products'; state.query=''; state.spectrum='all'; render(); });
+  document.querySelectorAll('[data-category]').forEach(button => button.onclick = () => { const key=button.dataset.category; if(key==='favorites'){state.screen='favorites';render();return;} if(key==='settings'){state.screen='settings';render();return;} if(key==='competition'&&state.customerMode){alert('Der Wettbewerbsvergleich ist im Kundenmodus gesperrt.');return;} if(key==='summary'){startSummaryFlow();render();return;} if(key==='kundenbesuch'){startKundenbesuchFlow();render();return;} if(key==='angebot'){startAngebotFlow();render();return;} if(key==='meinekontakte'){oneDeepLink('mine');return;} if(key==='smartmailing'){oneDeepLink('mailing');return;} if(key==='akquise'){ if (!acqHasData()) acqReset(); state.previousScreen = null; state.screen='akquise'; render(); return;} if(key==='reklamation'){ if (!reklHasData()) reklReset(); state.previousScreen = null; state.screen='reklamation'; render(); return;} if(key==='aktionen'){state.aktionOpen=null; state.screen='aktionen'; render(); return;} if(key==='testung'){ state.tstView='list'; state.tstReportPrompt=null; state.previousScreen=null; state.screen='testung'; render(); return;} if(key==='wettbewerber'){state.cmpAutofocus=true;} if(['advisor','wirkspektrum','quiz','wettbewerber','recent','compare','competition','talk','offer','report','dashboard','messe','pm','kol','konzepte','aroundme','ideenschmiede'].includes(key)){state.screen=key; render(); return;} state.previousScreen = state.screen === 'messe' ? 'messe' : null; state.category=key; state.screen='products'; state.query=''; state.spectrum='all'; render(); });
   document.querySelectorAll('[data-spectrum]').forEach(button => button.onclick = () => { state.spectrum=button.dataset.spectrum; render(); });
   $('[data-action="toggle-haccp-filter"]')?.addEventListener('click', () => { state.haccpOnly = !state.haccpOnly; render(); });
   document.querySelectorAll('[data-aroundme-mode]').forEach(button => button.onclick = () => { state.aroundMe.mode=button.dataset.aroundmeMode; state.aroundMe.searched=false; state.aroundMe.results=[]; state.aroundMe.error=''; render(); });

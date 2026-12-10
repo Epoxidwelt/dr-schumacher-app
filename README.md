@@ -182,3 +182,10 @@ Alle Besuchsdaten bleiben lokal im Browser. Für eine unternehmensweite Nutzung 
 - Beim Verlassen des Kundengespräch-Modus (Außendienst) erscheint „Kundengespräch beendet – Kaltakquise erfassen?“
 - „Kaltakquise erfassen“ startet den bestehenden Kaltakquise-Ablauf (Anlass „vor Ort“ vorbelegt) und ermittelt den Standort automatisch, sobald die Adresserfassung erreicht ist
 - Vor der Vorschau neue Auswahl der E-Mail-Art: Gesprächszusammenfassung (wie bisher), Vorstellung & Zusammenarbeit, Anfrage, Produktinformation, Neuheiten – mit Produktauswahl, editierbarer Vorschau und Versand über das eigene E-Mail-Programm
+
+## Testprotokoll (Kachel „Testprotokoll“, nur Außendienst)
+- Ablauf, je Frage ein Klick, alles optional: Branche → Kunde (Standort orten, Kundennummer übernehmen, Ansprechpartner) → Kategorie → Produkt → bisheriges Produkt (Wettbewerber-Liste oder Freitext) → Einsatzort → 6–7 Fragen mit 1–5 Sternen → Start-/Zwischen-/Enddatum → Kundenfragen, Notizen, Fotos.
+- Nach dem Speichern: Abfrage Zwischen-/Endbericht. Bericht als CRM-Eintrag (Mail an sich selbst) und/oder E-Mail an den Kunden, Fotos über „Mit Fotos teilen“.
+- Info-Blatt für den Kunden: Ablauf, Einwirkzeiten, Anwendung, PIF/SDB/BA-Links.
+- Beim App-Start Erinnerung, wenn Zwischen- oder Enddatum erreicht und der Bericht noch offen ist.
+- Daten liegen lokal im Gerät (localStorage `testungen`).
