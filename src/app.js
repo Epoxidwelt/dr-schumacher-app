@@ -483,7 +483,7 @@ const state = {
   // Rückmeldung-&-Ergebnis-Schritt: bewusst auf dem Top-Level-State statt in state.newCustomer,
   // weil dieser Schritt für Bestandskunde (kein state.newCustomer) genauso greift wie für
   // Neukunde/Kaltakquise.
-  crmWettbewerber: [], crmWettbewerberCustomOpen: false, crmWettbewerberCustomText: '',
+  crmWettbewerber: [], crmWettbewerberCustomOpen: false, crmWettbewerberCustomText: '', crmGebaeudereiniger: '',
   crmFeedback: '', crmFeedbackSelected: [], crmSamples: 'Keine', crmResult: 'Offen',
   crmFollowUpWanted: null, crmFollowUpDate: '',
   crmVertragBisWanted: null, crmVertragBisDate: '',
@@ -1956,6 +1956,12 @@ function acqFormatTermin(value) {
   if (isNaN(d.getTime())) return value;
   return d.toLocaleString('de-DE', {weekday:'short', day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'}) + ' Uhr';
 }
+// Krankenhaus: immer nach dem aktuellen Gebäudereiniger fragen und im CRM speichern.
+function isKlinikBranche(b) { return /krankenhaus|klinik/i.test(b || ''); }
+function gebaeudereinigerHtml(inputId, value, attrs) {
+  return `<div class="gr-hint"><strong>🏥 Bitte immer fragen:</strong> Wer ist aktuell als Gebäudereiniger im Haus tätig?
+    <label class="modal-field wide" style="display:block;margin-top:8px"><input id="${inputId}" ${attrs || ''} type="text" value="${escapeHtml(value || '')}" placeholder="Firma des Gebäudereinigers (wird im CRM gespeichert)"></label></div>`;
+}
 function acqReset() {
   state.acqArrangeMode = false;
   state.acq = {
@@ -1971,7 +1977,7 @@ function acqReset() {
     terminVorschlagen:null, termine:['','',''], terminZeiten:['10:00','10:00','10:00'],
     previewTo:'', previewSubject:'', previewBody:'', previewTouched:false,
     sentOk:false, editingId:null, fromHistory:false, contactId:null, crmDone:false, innendienstDone:false,
-    mailTyp:null, mailProdukte:[], mailSuche:'', autoLocate:false
+    mailTyp:null, mailProdukte:[], mailSuche:'', autoLocate:false, gebaeudereiniger:''
   };
 }
 // Offener Kaltakquise-Kontakt: Eingaben bleiben erhalten (auch beim Wechsel zur Hauptseite oder
@@ -2628,6 +2634,7 @@ function acqScreenInner() {
         <p class="notiz-baustein-label">Aktueller Wettbewerber, wenn bekannt</p>
         <div class="acq-stack acq-grid2">${ERGEBNIS_WETTBEWERBER_OPTIONS.map(o => chip((a.wettbewerber||[]).includes(o), `data-acq-wb="${escapeHtml(o)}"`, o)).join('')}</div>
         <label class="modal-field wide" style="display:block;margin-top:10px"><input id="acqWettbewerberText" data-acq-field="wettbewerberText" type="text" value="${escapeHtml(a.wettbewerberText || '')}" placeholder="Anderer Hersteller / Produkt"></label>
+        ${isKlinikBranche(a.branche) ? gebaeudereinigerHtml('acqGebaeudereiniger', a.gebaeudereiniger, 'data-acq-field="gebaeudereiniger"') : ''}
         <label class="modal-field wide" style="display:block;margin-top:14px"><span class="notiz-baustein-label">Vertrag beim aktuellen Anbieter läuft bis</span><input id="acqVertragBis" data-acq-field="vertragBis" type="date" value="${escapeHtml(a.vertragBis || '')}"></label>
 
         <p class="notiz-baustein-label" style="margin-top:18px">Feedback / Bedarf</p>
@@ -2706,7 +2713,7 @@ function acqBuildCrmReport() {
     produktbereicheText: [...new Set(prods.map(p => ({surface:'Fläche', hands:'Hände & Haut', instruments:'Instrumente', application:'Applikation'}[p.category] || p.category)))].join(', '),
     handelspartner:(a.handelspartner || '').trim(), kondition: acqKonditionText(),
     unterlagen: (a.infoGewuenscht === 'ja' && a.infoIds.length) ? docLabels.join(', ') : '',
-    produkteText: prods.map(p => p.name).join(', '), notiz, wettbewerber: acqWettbewerberText(), vertragBis: a.vertragBis || '', feedback: acqFeedbackText(),
+    produkteText: prods.map(p => p.name).join(', '), notiz, wettbewerber: acqWettbewerberText(), gebaeudereiniger: (a.gebaeudereiniger || '').trim(), vertragBis: a.vertragBis || '', feedback: acqFeedbackText(),
     samples: a.testaufstellung === 'ja' ? 'Test vereinbart' : (muster.length ? 'Muster übergeben' : 'Keine'), result: a.result || 'Offen',
     followUp: a.followUp || (termine.length ? termine[0].slice(0,10) : ''), nextSteps: termine.length ? 'Termin wahrnehmen' : 'Termin vereinbaren',
     owner: state.repName || '-', musterWanted: musterListe.length > 0, musterListe
@@ -3045,7 +3052,7 @@ function salutationKnown() { try { return !!localStorage.getItem('summarySalutat
 function salutationPrefix() { return salutationKnown() ? state.summarySalutation + ' ' : ''; }
 // Alle Angaben des laufenden Kundenbesuchs (Gesprächsnotiz, Wettbewerber, Feedback, Muster, Follow-up …) bleiben
 // unverändert gespeichert, bis ein neuer Kunde angelegt wird – auch nach Verklicken, Schließen oder Neustart.
-const WIZARD_DRAFT_KEYS = ['summaryNotiz','summaryBranche','musterWanted','testaufstellung','musterCycleIndex','musterMengen','crmWettbewerber','crmWettbewerberCustomOpen','crmWettbewerberCustomText','crmFeedback','crmFeedbackSelected','crmSamples','crmResult','crmFollowUpWanted','crmFollowUpDate','crmVertragBisWanted','crmVertragBisDate'];
+const WIZARD_DRAFT_KEYS = ['summaryNotiz','summaryBranche','musterWanted','testaufstellung','musterCycleIndex','musterMengen','crmWettbewerber','crmWettbewerberCustomOpen','crmWettbewerberCustomText','crmGebaeudereiniger','crmFeedback','crmFeedbackSelected','crmSamples','crmResult','crmFollowUpWanted','crmFollowUpDate','crmVertragBisWanted','crmVertragBisDate'];
 function persistWizardDraft() {
   try {
     const o = {};
@@ -3182,7 +3189,7 @@ function newCustomerSave(){
     produktbereiche: Array.from(new Set(entries.map(({product}) => product.category))),
     produkte: entries.map(({product,size}) => product.name + (size ? ` (${size})` : '')).join(', '),
     musterWanted: !!state.musterWanted, musterListe: computeMusterListe(entries),
-    wettbewerber: [...(state.crmWettbewerber || []), (state.crmWettbewerberCustomText || '').trim()].filter(Boolean).join(', '),
+    wettbewerber: [...(state.crmWettbewerber || []), (state.crmWettbewerberCustomText || '').trim()].filter(Boolean).join(', '), gebaeudereiniger: (state.crmGebaeudereiniger || '').trim(),
     feedback: (state.crmFeedback || '').trim(), samples: state.crmSamples || 'Keine', result: state.crmResult || 'Offen',
     nextFollowUp: (state.crmFollowUpWanted && state.crmFollowUpDate) ? state.crmFollowUpDate : null,
     vertragBis: (state.crmVertragBisWanted && state.crmVertragBisDate) ? state.crmVertragBisDate : null
@@ -4222,6 +4229,7 @@ function occasionPromptModal() {
             ${ERGEBNIS_WETTBEWERBER_OPTIONS.map(o => `<button type="button" class="notiz-chip ${(state.crmWettbewerber||[]).includes(o)?'active':''}" data-wettbewerber-toggle="${escapeHtml(o)}">${escapeHtml(o)}</button>`).join('')}
             <button type="button" class="notiz-chip ${state.crmWettbewerberCustomOpen?'active':''}" data-wettbewerber-custom-toggle="1">Sonstiger</button>
           </div>
+          ${isKlinikBranche(state.summaryBranche || state.aktBranche) ? gebaeudereinigerHtml('ergebnisGebaeudereiniger', state.crmGebaeudereiniger) : ''}
           ${state.crmWettbewerberCustomOpen ? `<label class="modal-field"><input id="ergebnisWettbewerberCustom" type="text" placeholder="Weiterer Hersteller / Produktname" value="${escapeHtml(state.crmWettbewerberCustomText || '')}"></label>` : ''}
         </div>
         <div class="ergebnis-block">
@@ -5739,6 +5747,7 @@ function buildCrmSummary(report = state.visitReport) {
       ]],
       ['Wettbewerb & Bedarf', [
         L('Aktueller Wettbewerber', report.wettbewerber || '-'),
+        ...((report.gebaeudereiniger || '').trim() ? [L('Gebäudereiniger im Haus', report.gebaeudereiniger.trim())] : []),
         L('Vertragslaufzeit beim aktuellen Anbieter', dateFmt(report.vertragBis)),
         L('Feedback / Bedarf', report.feedback || '-')
       ]],
@@ -5772,6 +5781,7 @@ function buildCrmSummary(report = state.visitReport) {
     ]],
     ['Wettbewerb & Bedarf', [
       L('Aktueller Wettbewerber', report.wettbewerber || '-'),
+      ...((report.gebaeudereiniger || '').trim() ? [L('Gebäudereiniger im Haus', report.gebaeudereiniger.trim())] : []),
       L('Vertragslaufzeit beim aktuellen Anbieter', dateFmt(report.vertragBis)),
       L('Feedback und Bedarf', report.feedback || '-')
     ]],
@@ -5824,7 +5834,7 @@ function buildQuickCrmEntry(){
     additionalContacts: state.summaryAdditionalContacts.slice(),
     type: state.summaryOccasion.trim() || 'Produktvorstellung',
     products,
-    wettbewerber: [...(state.crmWettbewerber || []), (state.crmWettbewerberCustomText || '').trim()].filter(Boolean).join(', '),
+    wettbewerber: [...(state.crmWettbewerber || []), (state.crmWettbewerberCustomText || '').trim()].filter(Boolean).join(', '), gebaeudereiniger: (state.crmGebaeudereiniger || '').trim(),
     feedback: (state.crmFeedback || '').trim(), samples: state.crmSamples || 'Keine', result: state.crmResult || 'Offen', unterlagen: docLinksLabelText(),
     followUp: (state.crmFollowUpWanted && state.crmFollowUpDate) ? state.crmFollowUpDate : '',
     vertragBis: (state.crmVertragBisWanted && state.crmVertragBisDate) ? state.crmVertragBisDate : '',
@@ -8226,7 +8236,7 @@ const TST_FOTO_MAX = 6;
 function tstDefault() {
   return { id:'', step:'branche', history:[], branche:'', firma:'', kundenNr:'', anrede:'', vorname:'', nachname:'', telefon:'', email:'',
     strasse:'', hausnummer:'', plz:'', ort:'', kategorie:'', produktId:'', suche:'', bisherFirma:'', bisherHersteller:'', bisherProdukt:'',
-    einsatzort:'', einsatzDetail:'', ratings:{}, start:new Date().toISOString().slice(0,10), zwischen:'', ende:'', notiz:'', fotos:[], locating:false, locateError:'' };
+    einsatzort:'', einsatzDetail:'', gebaeudereiniger:'', ratings:{}, start:new Date().toISOString().slice(0,10), zwischen:'', ende:'', notiz:'', fotos:[], locating:false, locateError:'' };
 }
 function tstLoadList() { try { state.testungen = JSON.parse(localStorage.getItem('testungen') || '[]') || []; } catch (e) { state.testungen = []; } }
 function tstSaveList() {
@@ -8287,7 +8297,7 @@ function tstStart(editId) {
 }
 function tstFinish() {
   const t = state.tst;
-  const keep = ['id','branche','firma','kundenNr','anrede','vorname','nachname','telefon','email','strasse','hausnummer','plz','ort','kategorie','produktId','bisherFirma','bisherHersteller','bisherProdukt','einsatzort','einsatzDetail','ratings','start','zwischen','ende','fotos'];
+  const keep = ['id','branche','firma','kundenNr','anrede','vorname','nachname','telefon','email','strasse','hausnummer','plz','ort','kategorie','produktId','bisherFirma','bisherHersteller','bisherProdukt','einsatzort','einsatzDetail','gebaeudereiniger','ratings','start','zwischen','ende','fotos'];
   const old = t.id ? tstById(t.id) : null;
   const rec = old || { id: 'tst-' + Date.now(), angelegt: tstToday(), notizen: [], berichte: [] };
   keep.forEach(k => { if (k !== 'id') rec[k] = t[k]; });
@@ -8351,6 +8361,7 @@ function tstBuildCrm(t, typ, fazit, ergebnis) {
   if (t.telefon) lines.push(L('Telefon', t.telefon));
   if (t.email) lines.push(L('E-Mail', t.email));
   if (adresse) lines.push(L('Adresse', adresse));
+  if ((t.gebaeudereiniger || '').trim()) lines.push(L('Gebäudereiniger im Haus', t.gebaeudereiniger.trim()));
   lines.push('', B('TESTUNG'), L('Produkt', p ? `${p.name} (Art.-Nr. ${resolveArtNr(p, p.sizes[0] || '')})` : '-'));
   const kat = (TST_KATEGORIEN.find(([k]) => k === t.kategorie) || [])[1]; if (kat) lines.push(L('Kategorie', kat));
   if (tstEinsatzText(t)) lines.push(L('Einsatzort', tstEinsatzText(t)));
@@ -8476,6 +8487,7 @@ function tstWizardScreen() {
           ${inp('tstStrasse','strasse','Straße')}${inp('tstHausnummer','hausnummer','Hausnummer')}
           ${inp('tstPlz','plz','PLZ')}${inp('tstOrt','ort','Ort')}
         </div>
+        ${isKlinikBranche(t.branche) ? gebaeudereinigerHtml('tstGebaeudereiniger', t.gebaeudereiniger, 'data-tst-field="gebaeudereiniger"') : ''}
         <p class="notiz-baustein-label" style="margin-top:14px">Ansprechpartner</p>
         <div class="acq-seg"><button type="button" class="filter-chip ${t.anrede==='Herr'?'active':''}" data-tst-anrede="Herr">Herr</button><button type="button" class="filter-chip ${t.anrede==='Frau'?'active':''}" data-tst-anrede="Frau">Frau</button></div>
         <div class="new-customer-form" style="margin-top:10px">
@@ -8560,7 +8572,7 @@ function tstDetailScreen(t) {
     <section class="advisor-card">
       ${kv('Branche', t.branche)}${kv('KD-Nr.', t.kundenNr)}${kv('Ansprechpartner', person)}${kv('Kontakt', [t.telefon, t.email].filter(Boolean).join(' · '))}
       ${kv('Adresse', [[t.strasse, t.hausnummer].filter(Boolean).join(' '), [t.plz, t.ort].filter(Boolean).join(' ')].filter(Boolean).join(', '))}
-      ${kv('Einsatzort', tstEinsatzText(t))}${kv('Bisher', tstBisherText(t))}${kv('Zeitraum', tstZeitraumText(t))}
+      ${kv('Gebäudereiniger', t.gebaeudereiniger)}${kv('Einsatzort', tstEinsatzText(t))}${kv('Bisher', tstBisherText(t))}${kv('Zeitraum', tstZeitraumText(t))}
       ${(t.berichte || []).length ? kv('Berichte', t.berichte.map(b => (b.typ === 'end' ? 'Endbericht ' : 'Zwischenbericht ') + tstDate(b.datum)).join(', ')) : ''}
     </section>
     ${ratings.length ? `<section class="advisor-card" style="margin-top:14px"><p class="notiz-baustein-label">Bewertung · Ø ${escapeHtml(tstAvg(t))} von 5</p>${ratings.map(([k, l]) => `<div class="tst-rating-row"><span>${escapeHtml(l)}</span><span class="tst-rating-stars">${tstStars(t.ratings[k])}</span></div>`).join('')}</section>` : ''}
@@ -9340,6 +9352,7 @@ function bind() {
     render();
   });
   $('#ergebnisWettbewerberCustom')?.addEventListener('input', e => { state.crmWettbewerberCustomText = e.target.value; });
+  $('#ergebnisGebaeudereiniger')?.addEventListener('input', e => { state.crmGebaeudereiniger = e.target.value; });
   document.querySelectorAll('[data-feedback-idx]').forEach(btn => btn.addEventListener('click', () => {
     const idx = +btn.dataset.feedbackIdx;
     const text = ERGEBNIS_FEEDBACK_BAUSTEINE[idx];
@@ -10042,7 +10055,7 @@ function resetCustomerData(silent, clearFavorites, stay) {
   state.konzeptBereichDraftName = '';
   state.selectedKonzeptBereich = null;
   state.musterWanted = null; state.musterCycleIndex = 0; state.musterMengen = {}; state.testaufstellung = null;
-  state.crmWettbewerber = []; state.crmWettbewerberCustomOpen = false; state.crmWettbewerberCustomText = '';
+  state.crmWettbewerber = []; state.crmWettbewerberCustomOpen = false; state.crmWettbewerberCustomText = ''; state.crmGebaeudereiniger = '';
   state.crmFeedback = ''; state.crmFeedbackSelected = []; state.crmSamples = 'Keine'; state.crmResult = 'Offen';
   state.crmFollowUpWanted = null; state.crmFollowUpDate = '';
   state.crmVertragBisWanted = null; state.crmVertragBisDate = '';
