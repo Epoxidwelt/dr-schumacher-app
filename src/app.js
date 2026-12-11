@@ -6548,14 +6548,20 @@ function allTipsForBranche() {
   return out;
 }
 function tippsBanner() {
-  if (!tippsBrancheAktiv() || state.customerMode || inMesseContext()) return '';
-  const n = allTipsForBranche().length;
-  return `<button type="button" class="tipps-banner" data-action="open-tipps"><span class="tipps-icon">💡</span><span><strong>Tipps für ${escapeHtml(state.aktBranche)}</strong><small>${n} Praxis-Tipps auf einen Blick – mit Querverweisen</small></span><b>›</b></button>`;
+  if (state.customerMode || inMesseContext()) return '';
+  const klinik = isKlinikBranche(state.aktBranche);
+  if (!tippsBrancheAktiv() && !klinik) return '';
+  const list = tippsBrancheAktiv() ? allTipsForBranche() : [];
+  const rows = [];
+  if (klinik) rows.push(`<div class="tipps-row tipps-row-ask">🏥 <span><strong>Immer fragen:</strong> Wer ist aktuell als Gebäudereiniger im Haus tätig? <small>Im CRM-Eintrag speichern.</small></span></div>`);
+  list.forEach(({p, t}) => rows.push(`<button type="button" class="tipps-row" data-product="${p.id}">💡 <span><strong>${escapeHtml(t.titel)}</strong><small>${escapeHtml(p.name)}</small></span><b>›</b></button>`));
+  return `<section class="tipps-banner tipps-list"><div class="tipps-head"><span class="tipps-icon">💡</span><strong>Tipps für ${escapeHtml(state.aktBranche)}</strong>${list.length ? '<button type="button" class="tipps-more" data-action="open-tipps">Alle Details ›</button>' : ''}</div>${rows.join('')}</section>`;
 }
 function tippsScreen() {
   const list = allTipsForBranche();
   return `<main class="page advisor-page">
     <div class="section-heading"><div><span class="eyebrow">Tipps aus der Praxis</span><h1>${escapeHtml(state.aktBranche || 'Tipps')}</h1><p>Hinweise zu Produkten, die in diesem Bereich besonders passen. Die Tipps wachsen mit der Erfahrung im Alltag.</p></div></div>
+    ${isKlinikBranche(state.aktBranche) ? '<section class="advisor-card tipps-card"><h2>🏥 Immer fragen: Wer ist aktuell als Gebäudereiniger im Haus tätig?</h2><p>Die Antwort im Kundengespräch, in der Kaltakquise oder im Testprotokoll eintragen – sie wird im CRM-Eintrag gespeichert.</p></section>' : ''}
     ${list.length ? list.map(({p, t}) => {
       const links = (t.verweise || []).map(id => PRODUCTS.find(x => x.id === id)).filter(Boolean).map(x => `<button type="button" class="tip-link" data-product="${x.id}">→ ${escapeHtml(x.name)}</button>`).join('');
       return `<section class="advisor-card tipps-card"><span class="eyebrow">${escapeHtml(t.branche)}</span><h2>💡 ${escapeHtml(t.titel)}</h2><p>${escapeHtml(t.text)}</p><div class="tip-links"><button type="button" class="tip-link" data-product="${p.id}">→ Zum Produkt: ${escapeHtml(p.name)}</button>${links ? `<span>Querverweis:</span>${links}` : ''}${tipExtLinksHtml(t)}</div></section>`;
