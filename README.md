@@ -202,3 +202,9 @@ Alle Besuchsdaten bleiben lokal im Browser. Für eine unternehmensweite Nutzung 
 - Trocken: Haken „Konzentrat verwenden“ – Konzentrat + Gebinde, Preis, Ansatz in l (Standard 3 l) und Konzentration in % → Lösung je Ansatz ÷ Tücher = Kosten pro Tuch.
 - Platzhalter: A = Trockenrolle 90 Blatt + OPTISAL PLUS 5 L (81,11 € UVP), 1 % in 3 l; B = DESCOSEPT SENSITIVE WIPES 100 Tücher (13,00 € UVP → 0,13 €/Tuch).
 - Differenz pro Tuch und pro Durchgang; „E-Mail erstellen“ mit neutralen Vor- und Nachteilen aus den Produktdaten der App (Fakten, Einwirkzeiten, Standzeit).
+
+### Tücher-Kalkulator – Überarbeitung 14.12.2026
+- Startansicht „Netto pro Tuch“: DESCOSEPT SENSITIVE WIPES 100er-Flowpack, einziges Pflichtfeld Nettopreis pro Flowpack (keine Beispielpreise). Andere Artikel über „Artikel wechseln“.
+- Schalter „Trockentuch-System vergleichen?“ und „Verworfene Tücher berücksichtigen?“ (Standard Nein).
+- Trockentuch-System: Rolle/Set, Einwegspender ja/nein, Flüssigkeit als Konzentrat (Füllmenge × % ÷ 100 oder ml direkt, Prozent nur bei volumenbezogener Angabe) oder gebrauchsfertig (ohne Prozentfeld).
+- Kunden-PDF mit Rechenweg und Gegenüberstellung; vertrauliche Bestandsdaten nur mit ausdrücklicher Freigabe. „Anschreiben kopieren“ – die App sendet nichts.
