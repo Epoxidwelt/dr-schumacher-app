@@ -734,3 +734,4 @@ a.tip-link{text-decoration:none;display:inline-block}
 .tk-paper td{font-weight:700;padding:4px 6px}
 .tk-paper tr:nth-child(odd){background:#f3f8f4}
 .tk-paper ul{margin:4px 0 0 18px;padding:0}
+.tk-select{width:100%;font-size:16px;padding:11px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;margin:4px 0 6px;font-family:inherit}.tk-konz{margin-top:12px;padding:12px;border-radius:12px;background:#f3f8f4;border:1px solid #cfe7d6}

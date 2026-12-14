@@ -196,3 +196,9 @@ Alle Besuchsdaten bleiben lokal im Browser. Für eine unternehmensweite Nutzung 
 - Kunden-PDF (jsPDF, bereits in der App eingebunden): Vorschau und PDF aus demselben Berichtsmodell. Bestandssystem ohne Freigabe ohne Preise, Kosten, Differenz und Preisgrenze. Ohne bestätigte Eignung/gemessene Werte als „Beispielrechnung“.
 - Werte nur in der laufenden Sitzung (sessionStorage), „Alles löschen“.
 - Im PDF wird „qm“ statt „m²“ geschrieben (Standardschrift im PDF kann „²“ nicht darstellen).
+
+### Tücher-Kalkulator – Umbau 12/2026
+- Jede Variante: Rolle oder Packung/Stück, trocken (selbst getränkt) oder vorgetränkt; Produktauswahl aus dem Sortiment (Größe → Tücherzahl, Preis aus der Preisliste).
+- Trocken: Haken „Konzentrat verwenden“ – Konzentrat + Gebinde, Preis, Ansatz in l (Standard 3 l) und Konzentration in % → Lösung je Ansatz ÷ Tücher = Kosten pro Tuch.
+- Platzhalter: A = Trockenrolle 90 Blatt + OPTISAL PLUS 5 L (81,11 € UVP), 1 % in 3 l; B = DESCOSEPT SENSITIVE WIPES 100 Tücher (13,00 € UVP → 0,13 €/Tuch).
+- Differenz pro Tuch und pro Durchgang; „E-Mail erstellen“ mit neutralen Vor- und Nachteilen aus den Produktdaten der App (Fakten, Einwirkzeiten, Standzeit).

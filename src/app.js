@@ -945,7 +945,7 @@ function menuScreen() {
     ['aroundme','Rund um mich','Kunden in der Nähe finden oder nach Kliniken, Praxen usw. suchen'],
     ['reklamation','Reklamation', reklTileSubtitle()],
     ['testung','Testprotokoll', tstTileSubtitle()],
-    ['tuecher','Tücher-Kalkulator','Rolle selbst tränken oder vorgetränkte Tücher – Kosten vergleichen, Kunden-PDF'],
+    ['tuecher','Tücher-Kalkulator','Trocken selbst tränken oder vorgetränkt – Kosten pro Tuch, PDF & E-Mail'],
     ['kundenbesuch','Kundenbesuch', acqHasData() ? `Kaltakquise offen: ${acqOpenLabel()} – hier geht es weiter` : 'Bestandskunde oder Kaltakquise – ein gemeinsamer Ablauf'],
     ['meinekontakte','Meine Kontakte','Ihre freigegebenen Kunden und zuletzt angelegten Kontakte'],
     ['smartmailing','Smart Mailing','Viele Kunden gezielt und persönlich per E-Mail informieren'],
@@ -8758,27 +8758,40 @@ function testungBind() {
 tstLoadList(); tstRestoreDraft();
 
 // ===================== Tücher-Kalkulator =====================
-// Vergleich: A = selbst getränkte Trockenrolle im Spender, B = gebrauchsfertige, vorgetränkte Tücher.
-// Nur Basisdaten, keine vorausgefüllten Reichweiten/Wirksamkeiten. Werte nur in der laufenden Sitzung (sessionStorage).
-// Kunden-PDF: Vorschau und PDF entstehen aus demselben Berichtsmodell (tkReportModel).
+// Vergleich zweier Tuch-Varianten für dieselbe Aufgabe. Jede Variante: Rolle oder Packung, trocken (selbst
+// getränkt mit Konzentrat-Ansatz) oder vorgetränkt (gebrauchsfertig). Platzhalter sind frei änderbar.
+// Werte nur in der laufenden Sitzung (sessionStorage). Vorschau, PDF und E-Mail entstehen aus demselben Berichtsmodell.
 function tkSysDefault(kind) {
-  return { titel:'', artnr:'', variante:'', qual:'', preisModus:'einzel', preis:'', kartonPreis:'', kartonAnzahl:'',
-    loesModus:'direkt', loesKosten:'', konzPreis:'', konzMl:'', konzMlBef:'', zusatz:'',
+  return { titel:'', produktId:'', size:'', artnr:'', variante:'', qual:'', gebinde: kind === 'a' ? 'rolle' : 'packung', zustand: kind === 'a' ? 'trocken' : 'vorgetraenkt',
+    preisModus:'einzel', preis:'', kartonPreis:'', kartonAnzahl:'',
+    konzAn:true, konzId:'', konzSize:'', konzPreis:'', konzGebindeL:'', ansatzL:'3', prozent:'', loesKosten:'', zusatz:'',
     tuchModus:'direkt', nutzbar:'', nenn:'', verlust:'', proDurchgang:'',
     zeitBef:'', zeitRein:'', preisQuelle:'', preisStand:'', preisGueltig:'',
     haltbarkeit:'', rhythmus:'', verwurf:'', kind };
 }
+// Platzhalter: A = Trockenrolle 90 Blatt + OPTISAL PLUS 5 L (UVP 81,11 € netto), 1 % in 3 l Ansatz;
+// B = DESCOSEPT SENSITIVE WIPES 100 Tücher (UVP 13,00 € netto).
 function tkDefault() {
-  return { aufgabe:'', flaeche:'', kunde:'', durchgaengeMonat:'', eignung:'', bestand:'A', bestandFreigabe:false, intern:'',
-    a: tkSysDefault('a'), b: tkSysDefault('b') };
+  const a = Object.assign(tkSysDefault('a'), { titel:'Trockenrolle (90 Blatt)', tuchModus:'alle', nenn:'90', konzAn:true, konzId:'optisal-plus', konzSize:'5 L', konzPreis:'81,11', konzGebindeL:'5', ansatzL:'3', prozent:'1', preisQuelle:'UVP' });
+  const b = Object.assign(tkSysDefault('b'), { titel:'DESCOSEPT SENSITIVE WIPES', produktId:'descosept-sensitive-wipes', size:'100 Tücher', artnr:'00-323DS-T100', tuchModus:'alle', nenn:'100', preis:'13,00', preisQuelle:'UVP' });
+  return { aufgabe:'', flaeche:'', kunde:'', email:'', durchgaengeMonat:'', eignung:'', bestand:'keins', bestandFreigabe:false, intern:'', a, b };
 }
-function tkLoad() { try { const r = sessionStorage.getItem('tkCalc'); state.tk = r ? {...tkDefault(), ...JSON.parse(r)} : tkDefault(); } catch (e) { state.tk = tkDefault(); } }
-function tkSave() { try { sessionStorage.setItem('tkCalc', JSON.stringify(state.tk)); } catch (e) {} }
-const TK_SYS = { a: 'A – selbst getränkte Rolle', b: 'B – vorgetränkte Tücher' };
-const TK_GEBINDE = { a: 'Rolle', b: 'Packung' };
+function tkLoad() {
+  try { const r = sessionStorage.getItem('tkCalc2'); const d = tkDefault(); if (r) { const o = JSON.parse(r); state.tk = {...d, ...o, a:{...d.a, ...o.a}, b:{...d.b, ...o.b}}; } else state.tk = d; }
+  catch (e) { state.tk = tkDefault(); }
+}
+function tkSave() { try { sessionStorage.setItem('tkCalc2', JSON.stringify(state.tk)); } catch (e) {} }
+function tkG(k) { return state.tk[k].gebinde === 'rolle' ? 'Rolle' : 'Packung'; }
+function tkGPl(k) { return state.tk[k].gebinde === 'rolle' ? 'Rollen' : 'Packungen'; }
+function tkSysName(k) { const s = state.tk[k]; return `${k.toUpperCase()} – ${s.zustand === 'trocken' ? 'trocken, selbst getränkt' : 'vorgetränkt, gebrauchsfertig'} (${tkG(k)})`; }
+function tkTuchProdukte() { return PRODUCTS.filter(p => !p.discontinued && /tücher|wipes/i.test(p.name + ' ' + p.kind) && !/spender|eimer|deckel/i.test(p.name)); }
+function tkKonzProdukte() { return PRODUCTS.filter(p => !p.discontinued && /konzentrat/i.test(p.kind)); }
+function tkSizeTuecher(size) { const m = /(\d+)\s*(Tücher|Blatt)/i.exec(size || ''); return m ? m[1] : ''; }
+function tkSizeLiter(size) { const m = /([\d,.]+)\s*(L|ml)\b/i.exec(size || ''); if (!m) return ''; const n = parseFloat(m[1].replace(',', '.')); return String(m[2].toLowerCase() === 'ml' ? n / 1000 : n).replace('.', ','); }
+function tkPriceStr(p, size) { const v = resolvePrice(p, size); const n = typeof v === 'number' ? v : parseFloat(String(v || '').replace(',', '.')); return isFinite(n) && n > 0 ? n.toFixed(2).replace('.', ',') : ''; }
 // Zahl lesen: Dezimalkomma, Tausenderpunkt. '' → null (unbekannt), ungültig → NaN.
 function tkNum(v) {
-  const s = String(v == null ? '' : v).trim().replace(/\s|€/g, '');
+  const s = String(v == null ? '' : v).trim().replace(/\s|€|%/g, '');
   if (!s) return null;
   let t;
   if (s.includes(',')) t = s.replace(/\./g, '').replace(',', '.');
@@ -8789,32 +8802,33 @@ function tkNum(v) {
 function tkMoney(n) { return n == null || !isFinite(n) ? '–' : n.toLocaleString('de-DE', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' €'; }
 function tkMoney4(n) { return n == null || !isFinite(n) ? '–' : n.toLocaleString('de-DE', {minimumFractionDigits:2, maximumFractionDigits:4}) + ' €'; }
 function tkNumFmt(n, d = 2) { return n == null || !isFinite(n) ? '–' : n.toLocaleString('de-DE', {maximumFractionDigits:d}); }
-// Berechnung eines Systems: Werte + Feldfehler + Rechenschritte.
 function tkCalcSys(k) {
   const s = state.tk[k]; const err = {}; const steps = [];
-  const money = (field, label, allowZero) => { const n = tkNum(s[field]); if (n === null) return null; if (isNaN(n)) { err[field] = 'Bitte eine Zahl eingeben, z. B. 12,50'; return null; } if (n < 0 || (!allowZero && n === 0)) { err[field] = allowZero ? 'Nicht negativ.' : 'Muss größer als 0 sein.'; return null; } return n; };
+  const money = (field, allowZero) => { const n = tkNum(s[field]); if (n === null) return null; if (isNaN(n)) { err[field] = 'Bitte eine Zahl eingeben, z. B. 12,50'; return null; } if (n < 0 || (!allowZero && n === 0)) { err[field] = allowZero ? 'Nicht negativ.' : 'Muss größer als 0 sein.'; return null; } return n; };
   const count = (field, allowZero) => { const n = tkNum(s[field]); if (n === null) return null; if (isNaN(n) || !Number.isInteger(n)) { err[field] = 'Bitte eine ganze Zahl eingeben.'; return null; } if (n < 0 || (!allowZero && n === 0)) { err[field] = allowZero ? 'Nicht negativ.' : 'Muss mindestens 1 sein.'; return null; } return n; };
   const pos = (field) => { const n = tkNum(s[field]); if (n === null) return null; if (isNaN(n) || n <= 0) { err[field] = 'Bitte eine Zahl größer als 0 eingeben.'; return null; } return n; };
-  // Preis je Gebinde
   let preis = null;
   if (s.preisModus === 'karton') {
     const kp = money('kartonPreis'); const ka = count('kartonAnzahl');
-    if (kp !== null && ka !== null) { preis = kp / ka; steps.push(`Preis je ${TK_GEBINDE[k]}: ${tkMoney(kp)} Kartonpreis ÷ ${ka} ${TK_GEBINDE[k] === 'Rolle' ? 'Rollen' : 'Packungen'} = ${tkMoney4(preis)}`); }
+    if (kp !== null && ka !== null) { preis = kp / ka; steps.push(`Preis je ${tkG(k)}: ${tkMoney(kp)} Kartonpreis ÷ ${ka} ${tkGPl(k)} = ${tkMoney4(preis)}`); }
   } else preis = money('preis');
-  // Lösung (nur A)
-  let loes = 0;
-  if (k === 'a') {
-    if (s.loesModus === 'konzentrat') {
-      const kp = money('konzPreis'); const ml = pos('konzMl'); const mb = pos('konzMlBef');
-      if (kp !== null && ml !== null && mb !== null) {
-        if (mb > ml) err.konzMlBef = 'Mehr als der Gebindeinhalt – bitte prüfen.';
-        loes = kp / ml * mb; steps.push(`Lösung je Befüllung: ${tkMoney(kp)} ÷ ${tkNumFmt(ml)} ml × ${tkNumFmt(mb)} ml = ${tkMoney4(loes)}`);
+  // Lösung nur bei trockenen Tüchern: ein Ansatz je Rolle/Packung (Eimer).
+  const trocken = s.zustand === 'trocken';
+  let loes = 0, konzMl = null;
+  if (trocken) {
+    if (s.konzAn) {
+      const kp = money('konzPreis'); const gl = pos('konzGebindeL'); const al = pos('ansatzL'); const pr = pos('prozent');
+      if (pr !== null && pr > 100) err.prozent = 'Höchstens 100 %.';
+      if (kp !== null && gl !== null && al !== null && pr !== null && pr <= 100) {
+        konzMl = al * 1000 * pr / 100;
+        if (konzMl > gl * 1000) err.prozent = 'Mehr Konzentrat als im Gebinde – bitte prüfen.';
+        loes = kp / (gl * 1000) * konzMl;
+        steps.push(`Konzentrat je Ansatz: ${tkNumFmt(al)} l × ${tkNumFmt(pr)} % = ${tkNumFmt(konzMl)} ml; ${tkMoney(kp)} ÷ ${tkNumFmt(gl * 1000, 0)} ml × ${tkNumFmt(konzMl)} ml = ${tkMoney4(loes)}`);
       } else loes = null;
     } else loes = money('loesKosten', true);
   }
   const zusatzRaw = money('zusatz', true);
   const zusatz = zusatzRaw === null ? 0 : zusatzRaw;
-  // Nutzbare Tücher
   let nutzbar = null;
   if (s.tuchModus === 'direkt') nutzbar = count('nutzbar');
   else {
@@ -8824,19 +8838,20 @@ function tkCalcSys(k) {
       const v = count('verlust', true);
       if (nenn !== null && v !== null) {
         if (v > nenn) err.verlust = 'Verlust kann nicht höher als die Nennmenge sein.';
-        else if (v === nenn) { err.verlust = '0 nutzbare Tücher – keine Berechnung möglich.'; }
+        else if (v === nenn) err.verlust = '0 nutzbare Tücher – keine Berechnung möglich.';
         else nutzbar = nenn - v;
       }
     }
   }
   const proD = pos('proDurchgang');
-  const gebinde = (preis !== null && loes !== null) ? preis + (k === 'a' ? loes : 0) + zusatz : null;
-  if (gebinde !== null) steps.push(`Gebindekosten: ${tkMoney(preis)}${k === 'a' ? ' + ' + tkMoney(loes) + ' Lösung' : ''}${zusatzRaw ? ' + ' + tkMoney(zusatz) + ' Zusatzkosten' : ''} = ${tkMoney(gebinde)}`);
+  const gebinde = (preis !== null && loes !== null) ? preis + loes + zusatz : null;
+  if (gebinde !== null) steps.push(`Kosten je ${tkG(k)}: ${tkMoney(preis)}${trocken ? ' + ' + tkMoney4(loes) + ' Lösung' : ''}${zusatzRaw ? ' + ' + tkMoney(zusatz) + ' Zusatzkosten' : ''} = ${tkMoney4(gebinde)}`);
   const proTuch = gebinde !== null && nutzbar ? gebinde / nutzbar : null;
+  if (proTuch !== null) steps.push(`Pro Tuch: ${tkMoney4(gebinde)} ÷ ${nutzbar} Tücher = ${tkMoney4(proTuch)}`);
   const proDurchgang = proTuch !== null && proD !== null ? proTuch * proD : null;
   const fl = tkNum(state.tk.flaeche);
   const proM2 = proDurchgang !== null && fl > 0 ? proDurchgang / fl : null;
-  return { k, s, err, steps, preis, loes, zusatz, zusatzErfasst: zusatzRaw !== null, nutzbar, proD, gebinde, proTuch, proDurchgang, proM2,
+  return { k, s, err, steps, trocken, preis, loes, konzMl, zusatz, zusatzErfasst: zusatzRaw !== null, nutzbar, proD, gebinde, proTuch, proDurchgang, proM2,
     zeitBef: tkNum(s.zeitBef), zeitRein: tkNum(s.zeitRein) };
 }
 function tkCalc() {
@@ -8844,23 +8859,53 @@ function tkCalc() {
   const fl = tkNum(t.flaeche); if (fl !== null && (isNaN(fl) || fl <= 0)) gErr.flaeche = 'Bitte eine Fläche größer als 0 eingeben, z. B. 2,5';
   const n = tkNum(t.durchgaengeMonat); if (n !== null && (isNaN(n) || n <= 0)) gErr.durchgaengeMonat = 'Bitte eine Zahl größer als 0 eingeben.';
   const monat = n > 0 ? n : null;
-  let diff = null, pct = null, gleich = false;
-  if (a.proDurchgang !== null && b.proDurchgang !== null) {
-    diff = b.proDurchgang - a.proDurchgang;
-    if (Math.abs(diff) < 1e-9) { diff = 0; gleich = true; }
-    if (a.proDurchgang > 0) pct = diff / a.proDurchgang * 100;
-  }
+  const cmp = (x, y) => { if (x === null || y === null) return null; let d = y - x; const g = Math.abs(d) < 1e-9; if (g) d = 0; return { d, g, pct: x > 0 ? d / x * 100 : null }; };
+  const perTuch = cmp(a.proTuch, b.proTuch);
+  const perD = cmp(a.proDurchgang, b.proDurchgang);
   let maxB = null;
-  if (a.proDurchgang !== null && b.nutzbar && b.proD) maxB = a.proDurchgang * b.nutzbar / b.proD - b.zusatz;
-  return { a, b, gErr, monat, diff, pct, gleich, maxB };
+  if (a.proDurchgang !== null && b.nutzbar && b.proD) maxB = a.proDurchgang * b.nutzbar / b.proD - b.zusatz - (b.trocken ? (b.loes || 0) : 0);
+  return { a, b, gErr, monat, perTuch, perD, maxB };
 }
 function tkIsBeispiel(c) {
   const t = state.tk;
   if (t.eignung !== 'bestaetigt') return true;
-  if (['a','b'].some(k => state.tk[k].qual !== 'gemessen')) return true;
-  return c.a.proDurchgang === null || c.b.proDurchgang === null;
+  if (['a','b'].some(k => t[k].qual !== 'gemessen')) return true;
+  return c.perD === null;
 }
-// Berichtsmodell – Grundlage für Vorschau UND PDF (identischer Inhalt).
+function tkDiffText(x, unit) {
+  if (!x) return 'nicht berechenbar';
+  if (x.g) return 'gleich';
+  return `${x.d > 0 ? '+' : '-'}${unit === 4 ? tkMoney4(Math.abs(x.d)) : tkMoney(Math.abs(x.d))} (B ${x.d > 0 ? 'teurer' : 'günstiger'}${x.pct !== null ? `, ${x.d > 0 ? '+' : '-'}${tkNumFmt(Math.abs(x.pct), 1)} %` : ''})`;
+}
+// Vor- und Nachteile: neutral, aus Systemart und Produktdaten der App (Produktinformation).
+function tkProsCons(k, c) {
+  const s = state.tk[k]; const r = c[k]; const o = c[k === 'a' ? 'b' : 'a'];
+  const p = PRODUCTS.find(x => x.id === s.produktId);
+  const kz = r.trocken && s.konzAn ? PRODUCTS.find(x => x.id === s.konzId) : null;
+  const vor = [], nach = [], info = [];
+  const cheaper = r.proTuch !== null && o.proTuch !== null && Math.abs(r.proTuch - o.proTuch) > 1e-9 ? r.proTuch < o.proTuch : null;
+  if (r.trocken) {
+    vor.push('Präparat und Konzentration lassen sich je nach Anforderung aus dem Hygieneplan wählen.');
+    if (cheaper === true) vor.push('Geringere Materialkosten pro Tuch in dieser Rechnung.');
+    nach.push('Ansetzen, Dosieren und Befüllen nötig – Zeitaufwand, die Dosiergenauigkeit liegt beim Anwender.');
+    nach.push('Spendereimer müssen regelmäßig aufbereitet werden; die Standzeit der getränkten Rolle ist begrenzt (laut Herstellerangabe).');
+    if (cheaper === false) nach.push('Höhere Materialkosten pro Tuch in dieser Rechnung.');
+  } else {
+    vor.push('Gebrauchsfertig – kein Ansetzen und Dosieren, dadurch keine Dosierfehler.');
+    vor.push('Kein Spendereimer zum Befüllen und Aufbereiten nötig.');
+    if (cheaper === true) vor.push('Geringere Materialkosten pro Tuch in dieser Rechnung.');
+    nach.push('Wirkstoff und Tränkung sind festgelegt – kein Wechsel des Präparats innerhalb des Produkts.');
+    if (cheaper === false) nach.push('Höhere Materialkosten pro Tuch in dieser Rechnung.');
+  }
+  [p, kz].filter(Boolean).forEach(x => {
+    (x.facts || []).slice(0, 3).forEach(f => { const t = typeof f === 'string' ? f : (f && (f.text || f.titel)) || ''; if (t && !/geld|spart|günstig|kosten/i.test(t)) (/^Zur /.test(t) ? info : vor).push(`${x.name}: ${t.replace(/\s*\(s\. Tabelle\)/i, '').replace(/\.$/, '')}.`); });
+    const sz = standzeitShort(x); if (sz) info.push(`${x.name}: ${sz} (Standzeit/Haltbarkeit laut Produktinformation).`);
+  });
+  if (kz) { const ez = tstEinwirkLines(kz); if (ez.length) info.push(`${kz.name}: Einwirkzeit laut Produktinformation – ${ez.map(l => l.replace(/^▸\s*/, '')).join('; ')} (gültig für die dort genannte Konzentration).`); }
+  if (p && !r.trocken) { const ez = tstEinwirkLines(p); if (ez.length) info.push(`${p.name}: Einwirkzeit laut Produktinformation – ${ez.map(l => l.replace(/^▸\s*/, '')).join('; ')}`); }
+  return { vor, nach, info };
+}
+// Berichtsmodell – Grundlage für Vorschau, PDF und E-Mail (identischer Inhalt).
 function tkReportModel() {
   const t = state.tk; const c = tkCalc();
   const hidden = k => t.bestand === k.toUpperCase() && !t.bestandFreigabe;
@@ -8875,59 +8920,71 @@ function tkReportModel() {
   sections.push({ title: 'Grundlage', rows: head });
   const open = []; const notes = [];
   ['a','b'].forEach(k => {
-    const r = c[k]; const s = t[k]; const hide = hidden(k);
+    const r = c[k]; const s = t[k]; const hide = hidden(k); const G = tkG(k);
     const rows = [];
-    rows.push(['Produkt', [s.titel.trim() || 'nicht angegeben', s.artnr.trim() ? 'Art.-Nr. ' + s.artnr.trim() : '', s.variante.trim()].filter(Boolean).join(' · ')]);
-    if (s.tuchModus !== 'direkt' && tkNum(s.nenn) > 0) rows.push(['Tücher je ' + TK_GEBINDE[k] + ' (Nennmenge)', tkNumFmt(tkNum(s.nenn), 0)]);
-    if (s.tuchModus === 'nennVerlust' && tkNum(s.verlust) !== null && !isNaN(tkNum(s.verlust))) rows.push(['Verlust je ' + TK_GEBINDE[k], tkNumFmt(tkNum(s.verlust), 0) + ' Tücher']);
-    rows.push(['Nutzbare Tücher je ' + TK_GEBINDE[k], r.nutzbar ? tkNumFmt(r.nutzbar, 0) + (s.tuchModus === 'alle' ? ' (alle Tücher als nutzbar gewählt)' : '') : 'unbekannt']);
-    rows.push(['Tücher pro Durchgang', r.proD !== null ? tkNumFmt(r.proD) : 'unbekannt']);
+    rows.push(['Produkt', [s.titel.trim() || 'nicht angegeben', s.size.trim(), s.artnr.trim() ? 'Art.-Nr. ' + s.artnr.trim() : '', s.variante.trim()].filter(Boolean).join(' · ')]);
+    rows.push(['Art', s.zustand === 'trocken' ? `trockene Tücher (${G}), selbst getränkt` : `vorgetränkte Tücher (${G}), gebrauchsfertig`]);
+    if (s.tuchModus !== 'direkt' && tkNum(s.nenn) > 0) rows.push([`Tücher je ${G} (Nennmenge)`, tkNumFmt(tkNum(s.nenn), 0)]);
+    if (s.tuchModus === 'nennVerlust' && tkNum(s.verlust) !== null && !isNaN(tkNum(s.verlust))) rows.push([`Verlust je ${G}`, tkNumFmt(tkNum(s.verlust), 0) + ' Tücher']);
+    rows.push([`Nutzbare Tücher je ${G}`, r.nutzbar ? tkNumFmt(r.nutzbar, 0) + (s.tuchModus === 'alle' ? ' (alle Tücher als nutzbar gewählt)' : '') : 'unbekannt']);
+    if (r.trocken && s.konzAn) {
+      const kz = PRODUCTS.find(x => x.id === s.konzId);
+      rows.push(['Konzentrat', [kz ? kz.name : 'nicht angegeben', s.konzSize].filter(Boolean).join(' · ')]);
+      rows.push(['Ansatz je ' + G, `${tkNumFmt(tkNum(s.ansatzL))} l mit ${tkNumFmt(tkNum(s.prozent))} %${r.konzMl !== null ? ` = ${tkNumFmt(r.konzMl)} ml Konzentrat` : ''}`]);
+    }
+    rows.push(['Tücher pro Durchgang', r.proD !== null ? tkNumFmt(r.proD) : 'nicht angegeben']);
     rows.push(['Verbrauchswerte', qualLabel[s.qual] || 'nicht angegeben']);
-    if (hide) {
-      rows.push(['Kosten', 'vertraulich – nicht im Kunden-PDF']);
-    } else {
-      rows.push(['Preisbasis', r.preis !== null ? (s.preisModus === 'karton' ? `${tkMoney4(r.preis)} je ${TK_GEBINDE[k]} (aus Kartonpreis ${tkMoney(tkNum(s.kartonPreis))} ÷ ${tkNumFmt(tkNum(s.kartonAnzahl), 0)})` : `${tkMoney(r.preis)} je ${TK_GEBINDE[k]}`) + ', EUR netto' : 'unbekannt']);
-      if (k === 'a') rows.push(['Lösung je Befüllung', r.loes !== null ? tkMoney4(r.loes) + (s.loesModus === 'konzentrat' ? ` (${tkMoney(tkNum(s.konzPreis))} ÷ ${tkNumFmt(tkNum(s.konzMl))} ml × ${tkNumFmt(tkNum(s.konzMlBef))} ml)` : '') : 'unbekannt']);
-      if (r.zusatzErfasst) rows.push(['Zusätzliche Verbrauchskosten je ' + TK_GEBINDE[k], tkMoney(r.zusatz)]);
+    if (hide) rows.push(['Kosten', 'vertraulich – nicht im Kunden-Dokument']);
+    else {
+      rows.push(['Preisbasis', r.preis !== null ? (s.preisModus === 'karton' ? `${tkMoney4(r.preis)} je ${G} (aus Kartonpreis ${tkMoney(tkNum(s.kartonPreis))} ÷ ${tkNumFmt(tkNum(s.kartonAnzahl), 0)})` : `${tkMoney(r.preis)} je ${G}`) + ', EUR netto' : 'unbekannt']);
+      if (r.trocken) rows.push(['Lösung je Ansatz', r.loes !== null ? tkMoney4(r.loes) + (s.konzAn && tkNum(s.konzPreis) > 0 ? ` (Konzentrat ${tkMoney(tkNum(s.konzPreis))} je ${tkNumFmt(tkNum(s.konzGebindeL))} l)` : '') : 'unbekannt']);
+      if (r.zusatzErfasst) rows.push([`Zusätzliche Verbrauchskosten je ${G}`, tkMoney(r.zusatz)]);
       if (s.preisQuelle.trim() || s.preisStand.trim() || s.preisGueltig.trim()) rows.push(['Preisquelle / Stand / gültig', [s.preisQuelle.trim(), s.preisStand.trim(), s.preisGueltig.trim()].filter(Boolean).join(' · ')]);
-      rows.push(['Kosten je ' + TK_GEBINDE[k] + ' gesamt', tkMoney(r.gebinde)]);
+      rows.push([`Kosten je ${G} gesamt`, tkMoney(r.gebinde)]);
       rows.push(['Kosten pro nutzbarem Tuch', r.proTuch !== null ? tkMoney4(r.proTuch) : 'nicht berechenbar']);
-      rows.push(['Materialkosten pro Durchgang', r.proDurchgang !== null ? tkMoney(r.proDurchgang) : 'nicht berechenbar']);
+      if (r.proD !== null) rows.push(['Materialkosten pro Durchgang', r.proDurchgang !== null ? tkMoney(r.proDurchgang) : 'nicht berechenbar']);
       if (r.proM2 !== null) rows.push(['Materialkosten pro qm', tkMoney4(r.proM2)]);
       if (c.monat && r.proDurchgang !== null) rows.push([`Hochrechnung ${tkNumFmt(c.monat)} Durchgänge/Monat`, tkMoney(r.proDurchgang * c.monat)]);
     }
-    if (c.monat && r.proD !== null && r.nutzbar) rows.push(['Einkaufsbedarf/Monat (ganze Gebinde)', `${Math.ceil(c.monat * r.proD / r.nutzbar - 1e-9)} ${TK_GEBINDE[k] === 'Rolle' ? 'Rollen' : 'Packungen'} (Verbrauch: ${tkNumFmt(c.monat * r.proD / r.nutzbar, 2)})`]);
-    if (r.zeitBef !== null && !isNaN(r.zeitBef)) rows.push(['Zeit Befüllen je ' + TK_GEBINDE[k], tkNumFmt(r.zeitBef) + ' Min.']);
-    if (r.zeitRein !== null && !isNaN(r.zeitRein)) rows.push(['Zeit Spenderreinigung je ' + TK_GEBINDE[k], tkNumFmt(r.zeitRein) + ' Min.']);
+    if (c.monat && r.proD !== null && r.nutzbar) rows.push(['Einkaufsbedarf/Monat (ganze Gebinde)', `${Math.ceil(c.monat * r.proD / r.nutzbar - 1e-9)} ${tkGPl(k)} (Verbrauch: ${tkNumFmt(c.monat * r.proD / r.nutzbar, 2)})`]);
+    if (r.zeitBef !== null && !isNaN(r.zeitBef)) rows.push([`Zeit Befüllen je ${G}`, tkNumFmt(r.zeitBef) + ' Min.']);
+    if (r.zeitRein !== null && !isNaN(r.zeitRein)) rows.push([`Zeit Spenderreinigung je ${G}`, tkNumFmt(r.zeitRein) + ' Min.']);
     const zeitSum = (r.zeitBef > 0 ? r.zeitBef : 0) + (r.zeitRein > 0 ? r.zeitRein : 0);
     if (zeitSum > 0 && c.monat && r.proD !== null && r.nutzbar) rows.push(['Zeitaufwand/Monat (anteilig)', tkNumFmt(zeitSum * c.monat * r.proD / r.nutzbar, 1) + ' Min.']);
     if (s.haltbarkeit.trim()) rows.push(['Haltbarkeit nach Anbruch (dokumentiert)', s.haltbarkeit.trim()]);
     if (s.rhythmus.trim()) rows.push(['Nutzungsrhythmus', s.rhythmus.trim()]);
     if (s.verwurf.trim()) rows.push(['Erwarteter Verwurf', s.verwurf.trim()]);
-    sections.push({ title: TK_SYS[k], rows });
-    if (!r.nutzbar) open.push(`${k.toUpperCase()}: nutzbare Tücher je ${TK_GEBINDE[k]}`);
-    if (r.proD === null) open.push(`${k.toUpperCase()}: Tücher pro Durchgang – daher nur Kosten pro Tuch`);
-    if (!hide && r.gebinde === null) open.push(`${k.toUpperCase()}: ${r.preis === null ? 'Preis' : 'Kosten der Lösung'}`);
-    if (s.qual === 'geschätzt') notes.push(`${k.toUpperCase()}: Verbrauchswerte geschätzt.`);
-    if (s.qual === 'unbekannt' || !s.qual) notes.push(`${k.toUpperCase()}: Herkunft der Verbrauchswerte ${s.qual ? 'unbekannt' : 'nicht angegeben'}.`);
-    if (!hide && !r.zusatzErfasst) notes.push(`${k.toUpperCase()}: keine sonstigen Verbrauchskosten erfasst.`);
+    sections.push({ title: tkSysName(k), rows });
+    const K = k.toUpperCase();
+    if (!r.nutzbar) open.push(`${K}: nutzbare Tücher je ${G}`);
+    if (!hide && r.preis === null) open.push(`${K}: Preis je ${G}`);
+    if (!hide && r.trocken && r.loes === null) open.push(`${K}: Kosten der Lösung (Konzentratpreis, Gebinde, Ansatz, %)`);
+    if (s.qual === 'geschätzt') notes.push(`${K}: Verbrauchswerte geschätzt.`);
+    if (!hide && !r.zusatzErfasst) notes.push(`${K}: keine sonstigen Verbrauchskosten erfasst.`);
   });
-  // Vergleich
   const cmp = [];
   if (t.eignung === 'nicht') cmp.push(['Vergleich', 'Nicht vergleichbar – nur Einzelkosten']);
-  else if (anyHidden) cmp.push(['Vergleich', 'Nicht im Kunden-PDF (vertrauliche Daten des Bestandssystems)']);
-  else if (c.diff === null) cmp.push(['Differenz pro Durchgang (B - A)', 'nicht berechenbar']);
+  else if (anyHidden) cmp.push(['Vergleich', 'Nicht im Kunden-Dokument (vertrauliche Daten des Bestandssystems)']);
   else {
-    cmp.push(['Differenz pro Durchgang (B - A)', c.gleich ? 'gleich' : `${c.diff > 0 ? '+' : '-'}${tkMoney(Math.abs(c.diff))} (${c.diff > 0 ? 'B teurer' : 'B günstiger'})`]);
-    if (c.pct !== null && !c.gleich) cmp.push(['Differenz in %', `${c.pct > 0 ? '+' : '-'}${tkNumFmt(Math.abs(c.pct), 1)} %`]);
-    if (c.monat && !c.gleich) cmp.push([`Differenz/Monat (${tkNumFmt(c.monat)} Durchgänge)`, `${c.diff > 0 ? '+' : '-'}${tkMoney(Math.abs(c.diff * c.monat))}`]);
+    cmp.push(['Differenz pro Tuch (B - A)', tkDiffText(c.perTuch, 4)]);
+    if (c.a.proD !== null || c.b.proD !== null) cmp.push(['Differenz pro Durchgang (B - A)', tkDiffText(c.perD, 2)]);
+    if (c.monat && c.perD && !c.perD.g) cmp.push([`Differenz/Monat (${tkNumFmt(c.monat)} Durchgänge)`, `${c.perD.d > 0 ? '+' : '-'}${tkMoney(Math.abs(c.perD.d * c.monat))}`]);
+    if (c.maxB !== null) cmp.push([`Max. Preis je ${tkG('b')} B bei gleichen Materialkosten`, c.maxB < 0 ? `Selbst bei 0 € je ${tkG('b')} kein Materialkostengleichstand.` : tkMoney(c.maxB) + ' netto']);
   }
-  if (t.eignung !== 'nicht' && !anyHidden && c.maxB !== null) cmp.push(['Max. Packungspreis B bei gleichen Materialkosten', c.maxB < 0 ? 'Selbst bei 0 € Packungspreis kein Materialkostengleichstand.' : tkMoney(c.maxB) + ' netto']);
-  const eignungText = { bestaetigt:'Eignung beider Systeme für diese Aufgabe vom Kunden bestätigt.', offen:'Eignung beider Systeme für diese Aufgabe noch nicht bestätigt.', nicht:'Systeme für diese Aufgabe nicht vergleichbar.' }[t.eignung] || 'Eignung beider Systeme für diese Aufgabe nicht angegeben.';
+  const eignungText = { bestaetigt:'Eignung beider Varianten für diese Aufgabe vom Kunden bestätigt.', offen:'Eignung beider Varianten für diese Aufgabe noch nicht bestätigt.', nicht:'Varianten für diese Aufgabe nicht vergleichbar.' }[t.eignung] || 'Eignung beider Varianten für diese Aufgabe nicht angegeben.';
   sections.push({ title: beispiel ? 'Vergleich – Beispielrechnung' : 'Vergleich', rows: [['Vergleichbarkeit', eignungText], ...cmp] });
+  // Vor- und Nachteile (Kostenaussagen nur, wenn der Vergleich gezeigt werden darf)
+  const showCost = !anyHidden && t.eignung !== 'nicht';
+  ['a','b'].forEach(k => {
+    const pc = tkProsCons(k, c);
+    const strip = l => showCost || !/Materialkosten pro Tuch/.test(l);
+    const list = [...pc.vor.filter(strip).map(x => 'Vorteil: ' + x), ...pc.nach.filter(strip).map(x => 'Nachteil: ' + x), ...pc.info.map(x => 'Hinweis: ' + x)];
+    if (list.length) sections.push({ title: `Vor- und Nachteile ${k.toUpperCase()}`, list });
+  });
   if (open.length) sections.push({ title: 'Offene Angaben', list: open });
-  notes.push('Materialkosten in EUR netto; Zeitaufwand separat dokumentiert und nicht in Euro bewertet.');
-  notes.push('Keine Hygieneempfehlung und keine Produktfreigabe. Anforderungen an Fläche, Benetzung, Einwirkzeit und ggf. Lebensmittelkontakt richten sich nach dem Hygieneplan und den Herstellerangaben.');
+  notes.push('Materialkosten in EUR netto; Wasser für den Ansatz nicht berechnet; Zeitaufwand separat dokumentiert und nicht in Euro bewertet.');
+  notes.push('Tuchgröße, Material und benötigte Tücher pro Durchgang können sich zwischen den Varianten unterscheiden – der Preis pro Tuch allein sagt nichts über die Kosten je Aufgabe.');
+  notes.push('Keine Hygieneempfehlung und keine Produktfreigabe. Konzentration, Einwirkzeit, Standzeit, Benetzung und ggf. Lebensmittelkontakt richten sich nach dem Hygieneplan und den Herstellerangaben.');
   if (beispiel) notes.push('Beispielrechnung: Die Ergebnisse beruhen auf geschätzten, unvollständigen oder nicht bestätigten Angaben und sind keine Zusage über Einsparungen im realen Einsatz.');
   sections.push({ title: 'Annahmen & Hinweise', list: notes });
   return { title: beispiel ? 'Tüchervergleich – Beispielrechnung' : 'Tüchervergleich', sections, beispiel };
@@ -8936,6 +8993,17 @@ function tkFilename() { return `Tuechervergleich_${new Date().toISOString().slic
 function tkPreviewHtml(m) {
   return `<div class="tk-paper"><h2>${escapeHtml(m.title)}</h2>${state.repName ? `<p class="tk-paper-sub">Erstellt von ${escapeHtml(state.repName)} · Dr. Schumacher GmbH</p>` : '<p class="tk-paper-sub">Dr. Schumacher GmbH</p>'}
     ${m.sections.map(sec => `<h3>${escapeHtml(sec.title)}</h3>${sec.rows ? `<table>${sec.rows.map(([l, v]) => `<tr><th>${escapeHtml(l)}</th><td>${escapeHtml(v)}</td></tr>`).join('')}</table>` : ''}${sec.list ? `<ul>${sec.list.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>` : ''}`).join('')}</div>`;
+}
+function tkEmail() {
+  const m = tkReportModel(); const B = uBold;
+  const lines = ['Guten Tag,', '', `anbei die Gegenüberstellung der beiden Tuch-Varianten${state.tk.aufgabe.trim() ? ' für die Aufgabe „' + state.tk.aufgabe.trim() + '“' : ''}.${m.beispiel ? ' Es handelt sich um eine Beispielrechnung auf Basis der besprochenen Angaben.' : ''}`];
+  m.sections.forEach(sec => {
+    lines.push('', B(sec.title.toUpperCase()));
+    if (sec.rows) sec.rows.forEach(([l, v]) => lines.push(`${l}: ${v}`));
+    if (sec.list) sec.list.forEach(x => lines.push('▸ ' + x));
+  });
+  lines.push('', 'Gerne bespreche ich die Ergebnisse mit Ihnen.', '', 'Mit freundlichen Grüßen' + (state.repName ? ',\n' + state.repName : ''));
+  return { subject: `${m.title}${state.tk.kunde.trim() ? ' – ' + state.tk.kunde.trim() : ''}`, body: lines.join('\n') };
 }
 async function tkDownloadPdf() {
   if (!window.jspdf) { alert('PDF-Funktion noch nicht geladen – bitte Internetverbindung prüfen und erneut versuchen.'); return; }
@@ -8965,32 +9033,51 @@ async function tkDownloadPdf() {
 function tkField(path, label, hint, opts = {}) {
   const [k, f] = path.includes('.') ? path.split('.') : [null, path];
   const v = k ? state.tk[k][f] : state.tk[f];
-  return `<label class="tk-field ${opts.wide ? 'wide' : ''}"><span>${label}</span><input type="text" inputmode="${opts.text ? 'text' : 'decimal'}" data-tk="${path}" value="${escapeHtml(v)}" placeholder="${escapeHtml(hint || '')}"><small class="tk-err" data-tk-err="${path}"></small></label>`;
+  return `<label class="tk-field ${opts.wide ? 'wide' : ''}"><span>${label}</span><input type="${opts.type || 'text'}" inputmode="${opts.text ? 'text' : 'decimal'}" data-tk="${path}" value="${escapeHtml(v)}" placeholder="${escapeHtml(hint || '')}"><small class="tk-err" data-tk-err="${path}"></small></label>`;
 }
 function tkSeg(path, options) {
   const [k, f] = path.includes('.') ? path.split('.') : [null, path];
   const v = k ? state.tk[k][f] : state.tk[f];
   return `<div class="acq-seg tk-seg">${options.map(([val, label]) => `<button type="button" class="filter-chip ${v === val ? 'active' : ''}" data-tk-set="${path}" data-val="${escapeHtml(val)}">${escapeHtml(label)}</button>`).join('')}</div>`;
 }
+function tkSelect(attr, options, cur, empty) {
+  return `<select class="tk-select" ${attr}><option value="">${escapeHtml(empty)}</option>${options.map(([v, l]) => `<option value="${escapeHtml(v)}" ${v === cur ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`;
+}
 function tkSysHtml(k) {
-  const s = state.tk[k]; const G = TK_GEBINDE[k];
-  return `<section class="advisor-card tk-sys"><h2>${TK_SYS[k]}</h2>
-    ${tkField(k + '.titel', 'Produkt', k === 'a' ? 'z. B. Trockenrolle 90 Tücher' : 'z. B. Desinfektionstücher 80 Stk.', {text:true, wide:true})}
-    <p class="tk-label">Preis eingeben</p>${tkSeg(k + '.preisModus', [['einzel', 'pro ' + G], ['karton', 'pro Karton']])}
-    ${s.preisModus === 'karton' ? `<div class="tk-row">${tkField(k + '.kartonPreis', 'Kartonpreis € netto', 'z. B. 72,00')}${tkField(k + '.kartonAnzahl', (G === 'Rolle' ? 'Rollen' : 'Packungen') + ' je Karton', 'z. B. 6')}</div>` : tkField(k + '.preis', `Nettopreis je ${G} €`, k === 'a' ? 'z. B. 12,00' : 'z. B. 9,00')}
-    ${k === 'a' ? `<p class="tk-label">Kosten der Lösung je Rollenbefüllung</p>${tkSeg('a.loesModus', [['direkt', 'Betrag direkt'], ['konzentrat', 'aus Konzentrat berechnen']])}
-      ${s.loesModus === 'konzentrat' ? `<div class="tk-row">${tkField('a.konzPreis', 'Preis Konzentratgebinde €', 'z. B. 40,00')}${tkField('a.konzMl', 'Gebindeinhalt ml', 'z. B. 2000')}</div>${tkField('a.konzMlBef', 'Tatsächlich verwendete ml je Befüllung', 'z. B. 150')}<p class="tk-hint">Keine Dosierempfehlung – bitte die tatsächlich verwendete Menge eintragen.</p>` : tkField('a.loesKosten', 'Nettokosten der Lösung je Befüllung €', 'z. B. 3,00')}` : ''}
-    <p class="tk-label">Nutzbare Tücher je ${G}</p>
-    <p class="tk-hint">Nur Tücher, die wirklich für die Aufgabe eingesetzt werden – verworfene oder fehlentnommene zählen nicht.</p>
-    ${tkSeg(k + '.tuchModus', [['direkt', 'Nutzbare direkt'], ['nennVerlust', 'Nennmenge − Verlust'], ['alle', 'Alle Tücher nutzbar']])}
-    ${s.tuchModus === 'direkt' ? tkField(k + '.nutzbar', 'Nutzbare Tücher', k === 'a' ? 'z. B. 100' : 'z. B. 60') : `<div class="tk-row">${tkField(k + '.nenn', 'Nennmenge Tücher', 'z. B. 100')}${s.tuchModus === 'nennVerlust' ? tkField(k + '.verlust', 'Verlust je ' + G, 'z. B. 40') : ''}</div><p class="tk-hint" data-tk-nutzbar="${k}"></p>`}
-    ${tkField(k + '.proDurchgang', 'Tücher pro Durchgang', k === 'a' ? 'z. B. 2' : 'z. B. 1')}
+  const s = state.tk[k]; const G = tkG(k);
+  const p = PRODUCTS.find(x => x.id === s.produktId);
+  const kz = PRODUCTS.find(x => x.id === s.konzId);
+  return `<section class="advisor-card tk-sys"><h2>Variante ${k.toUpperCase()}</h2>
+    <p class="tk-label">Art der Tücher</p>
+    ${tkSeg(k + '.gebinde', [['rolle', 'Rolle'], ['packung', 'Packung / Stück']])}
+    ${tkSeg(k + '.zustand', [['trocken', 'trocken – selbst tränken'], ['vorgetraenkt', 'vorgetränkt']])}
+    <p class="tk-label">Produkt</p>
+    ${tkSelect(`data-tk-prod="${k}"`, tkTuchProdukte().map(x => [x.id, x.name]), s.produktId, 'Aus dem Sortiment wählen (optional)')}
+    ${p && (p.sizes || []).length > 1 ? tkSelect(`data-tk-size="${k}"`, p.sizes.map(z => [z, z]), s.size, 'Größe wählen') : ''}
+    ${tkField(k + '.titel', 'Produktname', 'z. B. Trockenrolle 90 Blatt', {text:true, wide:true})}
+    <p class="tk-label">Preis</p>${tkSeg(k + '.preisModus', [['einzel', 'pro ' + G], ['karton', 'pro Karton']])}
+    ${s.preisModus === 'karton' ? `<div class="tk-row">${tkField(k + '.kartonPreis', 'Kartonpreis € netto', 'z. B. 72,00')}${tkField(k + '.kartonAnzahl', tkGPl(k) + ' je Karton', 'z. B. 6')}</div>` : tkField(k + '.preis', `Nettopreis je ${G} €`, 'z. B. 13,00')}
+    <p class="tk-label">Tücher je ${G}</p>
+    <p class="tk-hint">Nutzbar sind nur Tücher, die wirklich für die Aufgabe eingesetzt werden – verworfene oder fehlentnommene zählen nicht.</p>
+    ${tkSeg(k + '.tuchModus', [['alle', 'Alle Tücher nutzbar'], ['nennVerlust', 'Nennmenge − Verlust'], ['direkt', 'Nutzbare direkt']])}
+    ${s.tuchModus === 'direkt' ? tkField(k + '.nutzbar', 'Nutzbare Tücher', 'z. B. 90') : `<div class="tk-row">${tkField(k + '.nenn', s.gebinde === 'rolle' ? 'Blatt je Rolle' : 'Tücher je Packung', 'z. B. 90')}${s.tuchModus === 'nennVerlust' ? tkField(k + '.verlust', 'Verlust je ' + G, 'z. B. 5') : ''}</div><p class="tk-hint" data-tk-nutzbar="${k}"></p>`}
+    ${s.zustand === 'trocken' ? `<div class="tk-konz">
+      <label class="tk-check"><input type="checkbox" data-tk-konz="${k}" ${s.konzAn ? 'checked' : ''}> Konzentrat zum Tränken verwenden</label>
+      ${s.konzAn ? `${tkSelect(`data-tk-konzprod="${k}"`, tkKonzProdukte().map(x => [x.id, x.name]), s.konzId, 'Konzentrat wählen')}
+        ${kz && (kz.sizes || []).length ? tkSelect(`data-tk-konzsize="${k}"`, kz.sizes.map(z => [z, z]), s.konzSize, 'Gebinde wählen') : ''}
+        <div class="tk-row">${tkField(k + '.konzPreis', 'Preis Konzentrat-Gebinde € netto', 'z. B. 81,11')}${tkField(k + '.konzGebindeL', 'Gebindeinhalt in l', 'z. B. 5')}</div>
+        <div class="tk-row">${tkField(k + '.ansatzL', `Ansatz je ${G} in l`, 'z. B. 3')}${tkField(k + '.prozent', 'Konzentration in %', 'z. B. 1')}</div>
+        <p class="tk-hint" data-tk-konzinfo="${k}"></p>
+        <p class="tk-hint">Keine Dosierempfehlung – Konzentration laut Hygieneplan und Produktinformation eintragen.</p>`
+        : tkField(k + '.loesKosten', `Nettokosten der Lösung je ${G} €`, 'z. B. 0,50')}
+    </div>` : ''}
+    ${tkField(k + '.proDurchgang', 'Tücher pro Durchgang (optional)', 'z. B. 1')}
     <p class="tk-label">Verbrauchswerte sind</p>${tkSeg(k + '.qual', [['gemessen', 'gemessen'], ['geschätzt', 'geschätzt'], ['unbekannt', 'unbekannt']])}
     <details class="tk-more"><summary>Weitere Angaben (optional)</summary>
       <div class="tk-row">${tkField(k + '.artnr', 'Artikelnummer', '', {text:true})}${tkField(k + '.variante', 'Variante', 'z. B. Duft', {text:true})}</div>
       ${tkField(k + '.zusatz', `Sonstige zurechenbare Verbrauchskosten je ${G} €`, 'z. B. 0,00')}
       <div class="tk-row">${tkField(k + '.zeitBef', `Minuten Befüllen je ${G}`, 'z. B. 3')}${tkField(k + '.zeitRein', `Minuten Spenderreinigung je ${G}`, 'z. B. 5')}</div>
-      <div class="tk-row">${tkField(k + '.preisQuelle', 'Preisquelle', 'z. B. Angebot', {text:true})}${tkField(k + '.preisStand', 'Preisstand', 'z. B. 12/2026', {text:true})}</div>
+      <div class="tk-row">${tkField(k + '.preisQuelle', 'Preisquelle', 'z. B. UVP', {text:true})}${tkField(k + '.preisStand', 'Preisstand', 'z. B. 12/2026', {text:true})}</div>
       ${tkField(k + '.preisGueltig', 'Gültigkeit', 'z. B. bis 31.03.2027', {text:true, wide:true})}
       ${tkField(k + '.haltbarkeit', 'Dokumentierte Haltbarkeit nach Anbruch', 'laut Herstellerangabe', {text:true, wide:true})}
       <div class="tk-row">${tkField(k + '.rhythmus', 'Nutzungsrhythmus', 'z. B. täglich', {text:true})}${tkField(k + '.verwurf', 'Erwarteter Verwurf', 'Notiz', {text:true})}</div>
@@ -9001,45 +9088,44 @@ function tuecherScreen() {
   if (!state.tk) tkLoad();
   const t = state.tk;
   return `<main class="page advisor-page tk-page">
-    <div class="section-heading"><div><span class="eyebrow">Tücher-Kalkulator</span><h1>Rolle selbst tränken oder vorgetränkte Tücher?</h1><p>Basisdaten eingeben, Vorschau prüfen, Kunden-PDF herunterladen. Werte bleiben nur in dieser Sitzung.</p></div></div>
-    <section class="advisor-card"><h2><span class="tk-step">1</span> Fläche und Aufgabe</h2>
-      ${tkField('aufgabe', 'Aufgabe (gleich für beide Systeme)', 'z. B. eine Küchenarbeitsfläche pro Durchgang', {text:true, wide:true})}
+    <div class="section-heading"><div><span class="eyebrow">Tücher-Kalkulator</span><h1>Selbst tränken oder vorgetränkt?</h1><p>Die Beispielwerte (UVP) sind Platzhalter – einfach überschreiben. Werte bleiben nur in dieser Sitzung.</p></div></div>
+    <section class="advisor-card"><h2><span class="tk-step">1</span> Aufgabe</h2>
+      ${tkField('aufgabe', 'Aufgabe (gleich für beide Varianten)', 'z. B. eine Küchenarbeitsfläche pro Durchgang', {text:true, wide:true})}
       <div class="tk-row">${tkField('flaeche', 'Fläche in m² (optional)', 'z. B. 2,5')}${tkField('kunde', 'Kunde (optional)', '', {text:true})}</div>
       <details class="tk-more"><summary>Weitere Angaben (optional)</summary>${tkField('durchgaengeMonat', 'Durchgänge pro Monat (für Hochrechnung)', 'z. B. 120')}</details>
     </section>
-    <h2 class="tk-h"><span class="tk-step">2</span> Preise und Verbrauch</h2>
+    <h2 class="tk-h"><span class="tk-step">2</span> Varianten, Preise und Verbrauch</h2>
     ${tkSysHtml('a')}${tkSysHtml('b')}
-    <section class="advisor-card"><h2><span class="tk-step">3</span> Vergleichbarkeit & Kunden-PDF</h2>
-      <p class="tk-label">Eignung beider Systeme für diese Aufgabe</p>
+    <section class="advisor-card"><h2><span class="tk-step">3</span> Vergleichbarkeit & Kunden-Dokument</h2>
+      <p class="tk-label">Eignung beider Varianten für diese Aufgabe</p>
       ${tkSeg('eignung', [['bestaetigt', 'vom Kunden bestätigt'], ['offen', 'noch nicht bestätigt'], ['nicht', 'nicht vergleichbar']])}
-      ${t.eignung ? '' : '<p class="tk-warn">Bitte auswählen – ohne Bestätigung erscheint das PDF als Beispielrechnung.</p>'}
+      ${t.eignung ? '' : '<p class="tk-warn">Bitte auswählen – ohne Bestätigung erscheint das Dokument als Beispielrechnung.</p>'}
       <p class="tk-label">Bestandssystem beim Kunden (vertraulich)</p>
-      ${tkSeg('bestand', [['A', 'A – Rolle'], ['B', 'B – vorgetränkt'], ['keins', 'keins']])}
-      ${t.bestand !== 'keins' ? `<label class="tk-check"><input type="checkbox" data-tk-check="bestandFreigabe" ${t.bestandFreigabe ? 'checked' : ''}> Zahlen des Bestandssystems ausdrücklich im Kunden-PDF zeigen</label><p class="tk-hint">Ohne Freigabe enthält das PDF weder Preise und Kosten des Bestandssystems noch Differenz oder Preisgrenze.</p>` : ''}
-      <label class="tk-field wide"><span>Interne Notiz (nie im PDF)</span><textarea data-tk="intern" rows="2">${escapeHtml(t.intern)}</textarea></label>
+      ${tkSeg('bestand', [['keins', 'keins'], ['A', 'Variante A'], ['B', 'Variante B']])}
+      ${t.bestand !== 'keins' ? `<label class="tk-check"><input type="checkbox" data-tk-check="bestandFreigabe" ${t.bestandFreigabe ? 'checked' : ''}> Zahlen des Bestandssystems ausdrücklich im Kunden-Dokument zeigen</label><p class="tk-hint">Ohne Freigabe enthalten PDF und E-Mail weder Preise und Kosten des Bestandssystems noch Differenz oder Preisgrenze.</p>` : ''}
+      <label class="tk-field wide"><span>Interne Notiz (nie im PDF oder in der E-Mail)</span><textarea data-tk="intern" rows="2">${escapeHtml(t.intern)}</textarea></label>
     </section>
     <section class="advisor-card"><h2>Ergebnis & Vorschau</h2><div id="tkResult"></div>
-      <div class="acq-send-actions"><button type="button" class="primary-button" data-action="tk-pdf">Kunden-PDF herunterladen</button><button type="button" class="secondary-button" data-action="tk-clear">Alles löschen</button></div>
-      <p class="tk-hint">Dateiname: ${tkFilename()}</p>
+      ${tkField('email', 'E-Mail des Kunden (optional)', 'name@firma.de', {text:true, wide:true, type:'email'})}
+      <div class="acq-send-actions"><button type="button" class="primary-button" data-action="tk-pdf">Kunden-PDF herunterladen</button><button type="button" class="primary-button" data-action="tk-mail">E-Mail erstellen</button><button type="button" class="secondary-button" data-action="tk-clear">Zurücksetzen</button></div>
+      <p class="tk-hint">Dateiname: ${tkFilename()} · Die E-Mail öffnet dein Mailprogramm; das PDF bitte dort anhängen.</p>
     </section>
   </main>`;
 }
 function tkInternalHtml(c) {
-  const t = state.tk; const row = (l, a, b) => `<tr><th>${l}</th><td>${a}</td><td>${b}</td></tr>`;
+  const row = (l, a, b) => `<tr><th>${l}</th><td>${a}</td><td>${b}</td></tr>`;
   const steps = [...c.a.steps.map(x => 'A: ' + x), ...c.b.steps.map(x => 'B: ' + x)];
-  let vgl = 'nicht berechenbar';
-  if (c.diff !== null) vgl = c.gleich ? 'gleich' : `${c.diff > 0 ? '+' : '-'}${tkMoney(Math.abs(c.diff))} pro Durchgang – ${c.diff > 0 ? 'B teurer' : 'B günstiger'}${c.pct !== null ? ` (${c.pct > 0 ? '+' : '-'}${tkNumFmt(Math.abs(c.pct), 1)} %)` : ''}`;
   return `<p class="tk-label">Interne Übersicht (alle Werte)</p>
-    <table class="tk-table"><tr><th></th><td><strong>A Rolle</strong></td><td><strong>B vorgetränkt</strong></td></tr>
-      ${row('Kosten je Gebinde', tkMoney(c.a.gebinde), tkMoney(c.b.gebinde))}
+    <table class="tk-table"><tr><th></th><td><strong>A</strong></td><td><strong>B</strong></td></tr>
+      ${row('Kosten je Gebinde', tkMoney4(c.a.gebinde), tkMoney4(c.b.gebinde))}
       ${row('Nutzbare Tücher', c.a.nutzbar ? tkNumFmt(c.a.nutzbar, 0) : '–', c.b.nutzbar ? tkNumFmt(c.b.nutzbar, 0) : '–')}
-      ${row('Pro nutzbarem Tuch', tkMoney4(c.a.proTuch), tkMoney4(c.b.proTuch))}
+      ${row('Pro Tuch', tkMoney4(c.a.proTuch), tkMoney4(c.b.proTuch))}
       ${row('Pro Durchgang', tkMoney(c.a.proDurchgang), tkMoney(c.b.proDurchgang))}
     </table>
-    <p class="tk-result"><strong>Differenz (B − A):</strong> ${vgl}</p>
-    ${c.maxB !== null ? `<p class="tk-result"><strong>Max. Packungspreis B für Gleichstand:</strong> ${c.maxB < 0 ? 'Selbst bei 0 € Packungspreis kein Materialkostengleichstand.' : tkMoney(c.maxB)}</p>` : ''}
+    <p class="tk-result"><strong>Differenz pro Tuch (B − A):</strong> ${escapeHtml(tkDiffText(c.perTuch, 4))}</p>
+    <p class="tk-result"><strong>Differenz pro Durchgang (B − A):</strong> ${escapeHtml(tkDiffText(c.perD, 2))}</p>
     ${steps.length ? `<ul class="tk-steps">${steps.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>` : ''}
-    <p class="tk-label" style="margin-top:16px">Vorschau Kunden-PDF (identisch mit dem Download)</p>`;
+    <p class="tk-label" style="margin-top:16px">Vorschau Kunden-Dokument (identisch mit PDF und E-Mail-Inhalt)</p>`;
 }
 function tkUpdateResult() {
   const box = document.getElementById('tkResult'); if (!box) return;
@@ -9049,17 +9135,45 @@ function tkUpdateResult() {
     el.textContent = (k ? c[k].err[f] : c.gErr[f]) || '';
   });
   document.querySelectorAll('[data-tk-nutzbar]').forEach(el => { const r = c[el.dataset.tkNutzbar]; el.textContent = r.nutzbar ? `→ ${tkNumFmt(r.nutzbar, 0)} nutzbare Tücher` : ''; });
+  document.querySelectorAll('[data-tk-konzinfo]').forEach(el => { const r = c[el.dataset.tkKonzinfo]; el.textContent = r.konzMl !== null ? `→ ${tkNumFmt(r.konzMl)} ml Konzentrat je Ansatz = ${tkMoney4(r.loes)}${r.nutzbar ? ` → ${tkMoney4(r.loes / r.nutzbar)} Lösung pro Tuch` : ''}` : ''; });
   box.innerHTML = tkInternalHtml(c) + tkPreviewHtml(tkReportModel());
 }
 function tuecherBind() {
   if (state.screen !== 'tuecher') return;
+  const keep = () => { const y = window.scrollY; render(); window.scrollTo(0, y); };
   const setPath = (path, val) => { const [k, f] = path.includes('.') ? path.split('.') : [null, path]; if (k) state.tk[k][f] = val; else state.tk[f] = val; tkSave(); };
   document.querySelectorAll('[data-tk]').forEach(el => el.addEventListener('input', () => { setPath(el.dataset.tk, el.value); tkUpdateResult(); }));
-  document.querySelectorAll('[data-tk-set]').forEach(b => b.addEventListener('click', () => { setPath(b.dataset.tkSet, b.dataset.val); const y = window.scrollY; render(); window.scrollTo(0, y); }));
-  document.querySelectorAll('[data-tk-check]').forEach(el => el.addEventListener('change', () => { state.tk[el.dataset.tkCheck] = el.checked; tkSave(); tkUpdateResult(); }));
+  document.querySelectorAll('[data-tk-set]').forEach(b => b.addEventListener('click', () => { setPath(b.dataset.tkSet, b.dataset.val); keep(); }));
+  document.querySelectorAll('[data-tk-check]').forEach(el => el.addEventListener('change', () => { state.tk[el.dataset.tkCheck] = el.checked; tkSave(); keep(); }));
+  document.querySelectorAll('[data-tk-konz]').forEach(el => el.addEventListener('change', () => { state.tk[el.dataset.tkKonz].konzAn = el.checked; tkSave(); keep(); }));
+  const applySize = (k) => {
+    const s = state.tk[k]; const p = PRODUCTS.find(x => x.id === s.produktId); if (!p) return;
+    const n = tkSizeTuecher(s.size); if (n) { s.nenn = n; if (s.tuchModus === 'direkt') s.tuchModus = 'alle'; }
+    try { s.artnr = resolveArtNr(p, s.size) || s.artnr; } catch (e) {}
+    const pr = tkPriceStr(p, s.size); if (pr) { s.preis = pr; s.preisModus = 'einzel'; s.preisQuelle = state.priceList || 'Preisliste'; }
+  };
+  document.querySelectorAll('[data-tk-prod]').forEach(el => el.addEventListener('change', () => {
+    const k = el.dataset.tkProd; const s = state.tk[k]; const p = PRODUCTS.find(x => x.id === el.value);
+    s.produktId = el.value;
+    if (p) { s.titel = p.name; s.size = (p.sizes || [])[0] || ''; if (/vliestuchspender|^desco wipes|eco wipes tücher/i.test(p.kind + ' ' + p.name)) { s.zustand = 'trocken'; s.gebinde = 'rolle'; } else if (/gebrauchsfertig|reinigungs- und desinfektionstücher/i.test(p.kind)) s.zustand = 'vorgetraenkt'; s.preis = ''; applySize(k); }
+    tkSave(); keep();
+  }));
+  document.querySelectorAll('[data-tk-size]').forEach(el => el.addEventListener('change', () => { const k = el.dataset.tkSize; state.tk[k].size = el.value; state.tk[k].preis = ''; applySize(k); tkSave(); keep(); }));
+  document.querySelectorAll('[data-tk-konzprod]').forEach(el => el.addEventListener('change', () => {
+    const k = el.dataset.tkKonzprod; const s = state.tk[k]; const p = PRODUCTS.find(x => x.id === el.value);
+    s.konzId = el.value; s.konzSize = ''; s.konzPreis = ''; s.konzGebindeL = '';
+    if (p) { const z = (p.sizes || []).find(x => /\b5\s*L\b/i.test(x)) || (p.sizes || [])[0] || ''; s.konzSize = z; s.konzGebindeL = tkSizeLiter(z); s.konzPreis = tkPriceStr(p, z); }
+    tkSave(); keep();
+  }));
+  document.querySelectorAll('[data-tk-konzsize]').forEach(el => el.addEventListener('change', () => {
+    const k = el.dataset.tkKonzsize; const s = state.tk[k]; const p = PRODUCTS.find(x => x.id === s.konzId);
+    s.konzSize = el.value; s.konzGebindeL = tkSizeLiter(el.value); s.konzPreis = p ? tkPriceStr(p, el.value) : '';
+    tkSave(); keep();
+  }));
   document.querySelectorAll('.tk-more').forEach((d, i) => { if ((state.tkOpen || {})[i]) d.open = true; d.addEventListener('toggle', () => { state.tkOpen = state.tkOpen || {}; state.tkOpen[i] = d.open; }); });
   $('[data-action="tk-pdf"]')?.addEventListener('click', () => tkDownloadPdf());
-  $('[data-action="tk-clear"]')?.addEventListener('click', () => { if (confirm('Alle Eingaben löschen?')) { state.tk = tkDefault(); state.tkOpen = {}; try { sessionStorage.removeItem('tkCalc'); } catch (e) {} render(); window.scrollTo(0, 0); } });
+  $('[data-action="tk-mail"]')?.addEventListener('click', () => { const m = tkEmail(); openCustomerMail(m.subject, m.body, (state.tk.email || '').trim()); });
+  $('[data-action="tk-clear"]')?.addEventListener('click', () => { if (confirm('Alle Eingaben auf die Beispielwerte zurücksetzen?')) { state.tk = tkDefault(); state.tkOpen = {}; try { sessionStorage.removeItem('tkCalc2'); } catch (e) {} render(); window.scrollTo(0, 0); } });
   tkUpdateResult();
 }
 // ===================== Ende Tücher-Kalkulator =====================
