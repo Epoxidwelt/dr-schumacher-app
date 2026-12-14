@@ -701,3 +701,36 @@ a.tip-link{text-decoration:none;display:inline-block}
 .tipps-row>b{font-size:20px;color:#8a6d00}
 .tipps-row-ask{cursor:default}
 .tipps-row-ask>span{font-size:14px;font-weight:600}.tipps-more{white-space:nowrap}
+/* Tücher-Kalkulator */
+.category-card.tuecher{background:linear-gradient(140deg,#15803d,#3fae5d)}
+.tk-page .advisor-card{margin-bottom:14px}
+.tk-page h2{display:flex;align-items:center;gap:10px}
+.tk-h{margin:6px 0 10px}
+.tk-step{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:#15803d;color:#fff;font-size:15px;flex:none}
+.tk-field{display:block;margin:10px 0}
+.tk-field>span{display:block;font-size:13px;font-weight:700;color:#334155;margin-bottom:4px}
+.tk-field input,.tk-field textarea{width:100%;box-sizing:border-box;font-size:17px;padding:12px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;font-family:inherit}
+.tk-err{display:block;color:#b91c1c;font-size:12px;font-weight:600;min-height:0}
+.tk-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tk-label{margin:14px 0 6px;font-size:13px;font-weight:800;color:#15803d;text-transform:uppercase;letter-spacing:.03em}
+.tk-hint{margin:4px 0;font-size:12px;color:#5b6b7c}
+.tk-warn{margin:6px 0;font-size:13px;color:#b45309;font-weight:700}
+.tk-seg{flex-wrap:wrap}
+.tk-more{margin-top:12px;border-top:1px solid #e2e8f0;padding-top:8px}
+.tk-more summary{cursor:pointer;font-weight:700;color:#15803d;padding:6px 0}
+.tk-check{display:flex;gap:10px;align-items:flex-start;margin:10px 0 2px;font-weight:600}
+.tk-check input{width:22px;height:22px;flex:none}
+.tk-table{width:100%;border-collapse:collapse;font-size:14px}
+.tk-table th,.tk-table td{padding:6px 4px;border-bottom:1px solid #eef2f6;text-align:right}
+.tk-table th{text-align:left;color:#5b6b7c;font-weight:600}
+.tk-result{margin:8px 0;font-size:14px}
+.tk-steps{margin:6px 0 0 18px;padding:0;font-size:12px;color:#5b6b7c}
+.tk-paper{background:#fff;border:1px solid #d6e2ee;border-radius:8px;padding:16px;box-shadow:0 2px 8px rgba(0,0,0,.06);font-size:13px}
+.tk-paper h2{color:#15803d;font-size:18px;margin:0}
+.tk-paper-sub{margin:2px 0 8px;color:#5b6b7c;font-size:11px}
+.tk-paper h3{font-size:14px;margin:14px 0 4px}
+.tk-paper table{width:100%;border-collapse:collapse}
+.tk-paper th{width:46%;text-align:left;font-weight:400;color:#5b6b7c;padding:4px 6px;vertical-align:top}
+.tk-paper td{font-weight:700;padding:4px 6px}
+.tk-paper tr:nth-child(odd){background:#f3f8f4}
+.tk-paper ul{margin:4px 0 0 18px;padding:0}

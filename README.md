@@ -189,3 +189,10 @@ Alle Besuchsdaten bleiben lokal im Browser. Für eine unternehmensweite Nutzung 
 - Info-Blatt für den Kunden: Ablauf, Einwirkzeiten, Anwendung, PIF/SDB/BA-Links.
 - Beim App-Start Erinnerung, wenn Zwischen- oder Enddatum erreicht und der Bericht noch offen ist.
 - Daten liegen lokal im Gerät (localStorage `testungen`).
+
+## Tücher-Kalkulator (grüne Kachel, nur Außendienst)
+- Vergleich A (selbst getränkte Trockenrolle) mit B (vorgetränkte Tücher) für dieselbe Aufgabe; drei Schritte auf einer Seite.
+- Rechenregeln: Gebindekosten ÷ nutzbare Tücher = Kosten pro Tuch; × Tücher pro Durchgang = Materialkosten pro Durchgang; Differenz B − A; max. B-Packungspreis bei Gleichstand.
+- Kunden-PDF (jsPDF, bereits in der App eingebunden): Vorschau und PDF aus demselben Berichtsmodell. Bestandssystem ohne Freigabe ohne Preise, Kosten, Differenz und Preisgrenze. Ohne bestätigte Eignung/gemessene Werte als „Beispielrechnung“.
+- Werte nur in der laufenden Sitzung (sessionStorage), „Alles löschen“.
+- Im PDF wird „qm“ statt „m²“ geschrieben (Standardschrift im PDF kann „²“ nicht darstellen).
