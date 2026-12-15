@@ -53,7 +53,7 @@ const tkOptisalRates=[
   {pct:.5, minutes:60, spectrum:tkLimEN, condition:'niedrige und hohe Belastung',
     extra:'Auch bakterizid/levurozid bei 60 Min. (VAH/EN 16615, hohe Belastung, mit Mechanik).'},
   {pct:1, minutes:60, spectrum:tkPlusEN, condition:'niedrige und hohe Belastung',
-    extra:'Begrenzt viruzid: 15 Min. (EN 14476, niedrige und hohe Belastung). Bakterizid/levurozid: 30 Min. (VAH/EN 16615, hohe Belastung, mit Mechanik).'},
+    extra:'Begrenzt viruzid: 5 Min. (EN 14476, niedrige und hohe Belastung). Bakterizid/levurozid: 30 Min. (VAH/EN 16615, hohe Belastung, mit Mechanik).'},
   {pct:1.5, minutes:15, spectrum:tkBV, condition:'hohe Belastung, mit Mechanik',
     extra:'Auch tuberkulozid: 60 Min. (M. terrae, EN 14348, hohe Belastung).'},
   {pct:2, minutes:30, spectrum:tkPlusEN, condition:'niedrige und hohe Belastung'},
@@ -694,88 +694,16 @@ function tkCompetitionProducts(part, type, fluidType='') {
     : /Desinfektionstücher/i.test(p.kind)))
     .sort((a,b) => (order.get(a.key) ?? 999)-(order.get(b.key) ?? 999) || a.name.localeCompare(b.name, 'de'));
 }
-const tkScopeNames={
-  begrenzt:'Begrenzt viruzid',plus:'Begrenzt viruzid PLUS',viruzid:'Viruzid',sporizid:'Sporizid'
-};
-function tkScopeKey(description) {
-  return Object.keys(tkScopeNames).reverse().find(k=>
-    new RegExp('^'+tkScopeNames[k]+'(?:\\s*\\(|$)','i').test(description||'')) || '';
-}
-// Exact catalog search labels from the respective German product listings or datasheets.
-// Do not infer e.g. PLUS from a norovirus-only result or spore efficacy from a virucidal claim.
-const tkCompScopeIndex={
-  // Schülke: DE product information 910112, 912944, 910931, 914000, 913813, 911450.
-  'sch-mikrozid-af-wipes':['begrenzt','plus'],
-  'sch-mikrozid-universal-wipes':['begrenzt','plus'],
-  'sch-mikrozid-sensitive-wipes':['begrenzt'],
-  'sch-mikrozid-paaplus-wipes':['plus','viruzid','sporizid'],
-  'sch-perform':['viruzid','sporizid'], 'sch-terralin-paa':['viruzid','sporizid'],
-  // HARTMANN: DE product 92279, AF Tissues catalogue, 30 Sensitive Green and Zero sheets.
-  'bode-bacillol-af-tissues':['begrenzt','plus'],
-  'bode-bacillol-tissues':['begrenzt'],
-  'bode-bacillol-30-tissues':['begrenzt','plus'],
-  'bode-bacillol-zero':['begrenzt','plus','viruzid'],
-  'bode-mikrobac-tissues':['begrenzt'],
-  'bode-mikrobac-virucidal':['begrenzt','plus','viruzid'],
-  'bode-dismozon-plus':['begrenzt','plus','viruzid','sporizid'],
-  // B. Braun: Wipes sensitive, Wipes ultra product sheets; no spore claim for Wipes ultra.
-  'bb-meliseptol-wipes-sensitive':['begrenzt'],
-  'bb-meliseptol-wipes-ultra':['viruzid'],
-  // Ecolab: German Incidin Alcohol Wipe, OxyWipe S and Incidin Active sheets.
-  'eco-incidin-alcohol-wipe':['begrenzt','plus'],
-  'eco-incidin-oxywipe-s':['begrenzt','plus','viruzid','sporizid'],
-  'eco-incidin-active':['viruzid','sporizid']
-};
-function tkCompScopeMatch(p, key) {
-  const known=tkLiquidTimes[p.key]?.rows;
-  return Boolean(tkCompScopeIndex[p.key]?.includes(key) ||
-    known && Object.values(known).some(r=>tkScopeKey(r[0])===key));
-}
-function tkOwnWipeScope(x) {
-  const known=tkScopeKey(tkRtuUse(x.produktId).spectrum);
-  if(known)return known;
-  const labels=PRODUCTS.find(p=>p.id===x.produktId)?.spectrum || [];
-  return labels.map(tkScopeKey).find(Boolean) || '';
-}
-function tkCompScopeTarget(c,t=state.tk) {
-  const dry=c.typ==='trocken';
-  const chosen=dry?t.compareDryScope:t.compareRtuScope;
-  if(Object.hasOwn(tkScopeNames,chosen))return chosen;
-  if(dry)return t.vergleich?tkScopeKey(tkLiquidUse(tkDryInput(t.d)).spectrum):'';
-  if(tkRtuSlots.includes(chosen) && t[chosen]?.on && t[chosen].produktId) return tkOwnWipeScope(t[chosen]);
-  return tkOwnWipeScope(t.w);
-}
-function tkCompScopeControls(c,t=state.tk) {
-  const dry=c.typ==='trocken', target=tkCompScopeTarget(c,t);
-  const targets=dry?[]:tkRtuSlots.filter(k=>t[k].on&&t[k].produktId && tkOwnWipeScope(t[k]))
-    .map(k=>[k,'Wie '+tkSkuName(t[k],'weiterer Artikel')]);
-  const choice=dry?t.compareDryScope:t.compareRtuScope;
-  const options=[['auto', dry?'Wie eigenes Konzentrat':'Wie eigener Hauptartikel'],...targets,...Object.entries(tkScopeNames)];
-  return `<p class="tk-label">Produktsuche</p>${tkSeg('compareFilter',[[false,'Alle Produkte'],[true,'Gleiches Wirkspektrum']])}
-    ${t.compareFilter ? `
-      <label class="tk-field"><span>Wirkspektrum für die Suche</span>${tkSelect('data-tk-compare-scope',options,options.some(([k])=>k===choice)?choice:'auto','Wie eigenes Produkt')}</label>
-      <p class="tk-hint">${target
-        ? 'Gefiltert nach '+escapeHtml(tkScopeNames[target])+'. Die Suche sagt nichts über die Einwirkzeit oder die Eignung für dieselbe Anwendung aus.'
-        : 'Beim eigenen Produkt ist für diese Auswahl kein passendes Wirkspektrum hinterlegt. Wähle hier eines aus, um die Suche einzugrenzen.'}</p>
-    ` : ''}`;
-}
 function tkCompetitionCompany(id) { return COMPETITOR_COMPANIES.find(c => c.id === id)?.name || ''; }
 function tkCompetitionSelect(part, c) {
   const isFluid = part === 'fluid';
   const companyId = isFluid ? c.fluidCompany : c.companyId;
   const productId = isFluid ? c.fluidProductId : c.productId;
-  const catalog = tkCompetitionProducts(part, c.typ, c.fluidTyp);
-  const compare = isFluid || c.typ !== 'trocken';
-  const scope = compare && state.tk.compareFilter ? tkCompScopeTarget(c) : '';
-  const list = scope ? catalog.filter(p=>tkCompScopeMatch(p,scope)) : catalog;
+  const list = tkCompetitionProducts(part, c.typ, c.fluidTyp);
   const firms = new Set(list.map(p => p.company));
   const companies = COMPETITOR_COMPANIES.filter(x => firms.has(x.id)).map(x => [x.id,x.name]);
   const products = list.filter(p => p.company === companyId);
-  const old = productId && catalog.find(p=>p.key===productId&&!list.some(q=>q.key===productId));
-  const oldCompany = scope && companyId && !firms.has(companyId) ? tkCompetitionCompany(companyId) : '';
-  const companySelect = oldCompany
-    ? tkSelect('data-tk-competitor-company="' + part + '"',companies,companyId,'Individuell eingeben').replace('</select>',`<option value="${escapeHtml(companyId)}" selected disabled>${escapeHtml(oldCompany)} (bisherige Auswahl)</option></select>`)
-    : tkSelect('data-tk-competitor-company="' + part + '"',companies,companyId,'Individuell eingeben');
+  const compare = isFluid || c.typ !== 'trocken';
   const prefer = new Set(compare ? tkCompetitionMatchKeys(part) : []);
   const equivalents = products.filter(p=>prefer.has(p.key));
   const rest = products.filter(p=>!prefer.has(p.key));
@@ -784,18 +712,15 @@ function tkCompetitionSelect(part, c) {
   const label = isFluid ? 'Konzentrat' : c.typ === 'trocken' ? 'Rolle / Set' : 'Vorgetränkte Tücher';
   const reference = compare && tkCompetitionRefIds(part).map(id=>PRODUCTS.find(p=>p.id===id)?.name).filter(Boolean).join(', ');
   return `<div class="tk-row">
-    <label class="tk-field"><span>${label}: Hersteller</span>${companySelect}</label>
+    <label class="tk-field"><span>${label}: Hersteller</span>${tkSelect('data-tk-competitor-company="' + part + '"', companies, companyId, 'Individuell eingeben')}</label>
     ${companyId ? `<label class="tk-field"><span>${label}: Produkt</span>
       <select class="tk-select" data-tk-competitor-prod="${part}">
         <option value="">Individuell eingeben</option>
-        ${old?`<option value="${escapeHtml(old.key)}" disabled selected>${escapeHtml(old.name)} (bisherige Auswahl)</option>`:''}
         ${group('Aus der Äquivalentliste', equivalents)}
         ${group(compare ? 'Weitere Katalogprodukte' : 'Rollen und Sets', rest)}
       </select>
     </label>` : ''}
-  </div>${old ? '<p class="tk-hint">Deine bisherige Auswahl bleibt erhalten, liegt aber außerhalb des Filters.</p>' : ''}
-  ${scope && (!list.length || companyId && !products.length) ? '<p class="tk-hint">Keine passenden Katalogprodukte in dieser Auswahl. Alle Produkte anzeigen oder individuell eingeben.</p>' : ''}
-  ${reference && equivalents.length ? `<p class="tk-hint">Äquivalentliste zu ${escapeHtml(reference)}. Eignung und Kombination für den konkreten Einsatz separat prüfen.</p>` : ''}`;
+  </div>${reference && equivalents.length ? `<p class="tk-hint">Äquivalentliste zu ${escapeHtml(reference)}. Eignung und Kombination für den konkreten Einsatz separat prüfen.</p>` : ''}`;
 }
 function tkCompetitionSelectUpdate(part, field, value) {
   const c = state.tk.c;
@@ -955,10 +880,11 @@ function tkCompMarketRollFields(c) {
   const products=tkDryCatalog.filter(p=>p.company===c.companyId).map(p=>[p.key,p.name]);
   const manual=[tkManualRoll,'Individuell eingeben'];
   return `<div class="tk-row">
-    <label class="tk-field"><span>Hersteller der Rolle</span>${tkSelect('data-tk-roll-company',[...companies,manual],c.rollCustom==='firma' ? tkManualRoll : c.companyId,'Hersteller auswählen')}</label>
-    ${c.companyId ? `<label class="tk-field"><span>Produkt</span>${tkSelect('data-tk-roll-product',[...products,manual],c.rollCustom==='produkt' ? tkManualRoll : c.productId,'Rolle oder Set auswählen')}</label>` : ''}
+    ${c.rollCustom!=='firma' ? `<label class="tk-field"><span>Hersteller der Rolle</span>${tkSelect('data-tk-roll-company',[...companies,manual],c.companyId,'Hersteller auswählen')}</label>` : ''}
+    ${c.companyId && c.rollCustom!=='produkt' ? `<label class="tk-field"><span>Produkt</span>${tkSelect('data-tk-roll-product',[...products,manual],c.productId,'Rolle oder Set auswählen')}</label>` : ''}
   </div>
-  ${c.rollCustom ? tkField('c.titel',c.rollCustom==='firma' ? 'Hersteller und Rollenname' : 'Rollenname','', {text:true,wide:true}) : ''}
+  ${c.rollCustom ? `${tkField('c.titel',c.rollCustom==='firma' ? 'Hersteller und Produkt' : 'Produkt (individuell)','', {text:true,wide:true})}
+    <button type="button" class="tk-pricehint" data-action="tk-roll-back-to-catalog">Aus dem Katalog wählen</button>` : ''}
   ${c.productId==='ecolab-incidin-flexpack' ? '<p class="tk-hint">Trockenes 99er-Einwegset zum Befüllen. Produktinformation zur passenden Gebrauchslösung und Füllmenge beachten.</p>' : ''}`;
 }
 function tkCompRollFields(c) {
@@ -982,7 +908,6 @@ function tkCompetitionCard() {
     <h2>Wettbewerber</h2>
     <p class="tk-label">Wettbewerbsprodukt eintragen?</p>${tkSeg('wettbewerb', [[false, 'Nein'], [true, 'Ja']])}
     ${t.wettbewerb ? `<p class="tk-label">System</p>${tkSeg('c.typ', [['rtu','Vorgetränkt'], ['trocken','Selbst getränkt']])}
-      ${tkCompScopeControls(c,t)}
       ${dry ? `
         ${tkCompetitionSelect('fluid', c)}
         ${!c.fluidProductId ? tkField('c.fluidName','Konzentrat (individuell)','', {text:true,wide:true}) : ''}
@@ -1021,7 +946,7 @@ function tkCompetitionCard() {
 }
 function tkDefault() {
   return {
-    volumeInput:true, compareFilter:false, compareRtuScope:'auto', compareDryScope:'auto', klinik:'', anschreibenEinrichtung:'', name:'', absender: state.repName || '', beispiel:false, vergleich:false, verwurf:false, wettbewerb:false, c:tkCompetitionDefault(), rtu1:tkExtraDefault(), rtu2:tkExtraDefault(),
+    volumeInput:true, klinik:'', anschreibenEinrichtung:'', name:'', absender: state.repName || '', beispiel:false, vergleich:false, verwurf:false, wettbewerb:false, c:tkCompetitionDefault(), rtu1:tkExtraDefault(), rtu2:tkExtraDefault(),
     w: { produktId:'descosept-sensitive-wipes', size:'100 Tücher', titel:'DESCOSEPT SENSITIVE WIPES', stueck:'100', preis:'', verworfen:'', vertraulich:false, freigabe:false, wechseln:false },
     d: { setId:'one-system-plus', setSize:'100 Tücher', titel:'ONE SYSTEM PLUS', stueck:'100', preis:'', spenderInkl:'ja', spenderPreis:'', fluidId:'optisal-plus', fluidName:'OPTISAL® PLUS', fluidTyp:'konzentrat', fluidSize:'5 L',
          fPreis:'', fInhalt:'5', fInhaltUnit:'l', fuell:'3', fuellUnit:'l', konzWeg:'prozent', prozent:'', volBezug:'ja', konzMl:'',
@@ -1238,7 +1163,7 @@ function tuecherScreen() {
       <div id="tkDEdit" ${s.wechseln ? 'class="tk-konz"' : 'hidden'}>${s.wechseln ? `
         <label class="tk-field"><span>Rolle bzw. Set</span>${tkSelect('data-tk-set-prod', tkSetProdukte().map(x => [x.id, x.name]), s.setId, 'Individuelle Rolle / individuelles Set')}</label>
         ${setP && setP.sizes?.length > 1 ? `<label class="tk-field"><span>Setgröße</span>${tkSelect('data-tk-set-size', setP.sizes.map(z => [z,z]), setSize, 'Setgröße wählen')}</label>` : ''}
-        ${tkField('d.titel', 'Artikelname (frei änderbar)', 'z. B. ONE SYSTEM PLUS', {text:true, wide:true})}
+        ${!setP ? tkField('d.titel', 'Produkt (individuell)', 'z. B. eigene Tuchrolle', {text:true, wide:true}) : ''}
         ${tkField('d.stueck', 'Tücher je Rolle/Set', 'z. B. 100')}
       ` : ''}</div>
       ${tkUseHtml('d', 'einsatz')}
@@ -1438,9 +1363,6 @@ function tuecherBind() {
       el.addEventListener('blur',show);
       return;
     }
-    if(path==='d.prozent' && state.tk.compareFilter && state.tk.compareDryScope==='auto') {
-      el.addEventListener('change',()=>keep());
-    }
     if (!tkMoneyInputKeys.has(path.split('.').at(-1))) return;
     if (el.value.trim()) el.value = tkFormatPriceInput(el.value);
     else el.placeholder = '0,00 €';
@@ -1473,6 +1395,11 @@ function tuecherBind() {
       tkSave(); keep();
     });
   }
+  $('[data-action="tk-roll-back-to-catalog"]')?.addEventListener('click',()=>{
+    const c=state.tk.c, kind=c.rollCustom==='firma'?'company':'product';
+    c.rollCustom=''; tkCompetitionSelectUpdate('primary',kind,'');
+    c.priceFromOwn=false; c.spenderPreis=''; tkSave(); keep();
+  });
   $('[data-tk-own-roll]')?.addEventListener('change',e=>{
     tkCompOwnRoll(state.tk.c,e.target.value); tkSave(); keep();
   });
@@ -1493,10 +1420,6 @@ function tuecherBind() {
   $('[data-tk-competitor-pack]')?.addEventListener('change', e => {
     const c=state.tk.c, value=e.target.value;
     c.pack=value; c.stueck=value; c.preis=''; c.freigabe=false; tkSave(); keep();
-  });
-  $('[data-tk-compare-scope]')?.addEventListener('change',e=>{
-    state.tk[state.tk.c.typ==='trocken'?'compareDryScope':'compareRtuScope']=e.target.value||'auto';
-    tkSave(); keep();
   });
   document.querySelectorAll('[data-tk-competitor-company]').forEach(el => el.addEventListener('change', () => {
     tkCompetitionSelectUpdate(el.dataset.tkCompetitorCompany, 'company', el.value); tkSave(); keep();
