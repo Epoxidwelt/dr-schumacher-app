@@ -329,8 +329,10 @@ async function tkDownloadPdf() {
     y+=4*(details.length-1);
   }
   y=Math.max(y+6,dateY+6);
-  for (const sec of m.sections) {
-    if (y>ph-(sec.list ? 22 : 25)) { doc.addPage(); y=15; }
+  const pdfSections=m.checklist ? [...m.sections,m.checklist] : m.sections;
+  for (const sec of pdfSections) {
+    if(sec.checklist && doc.getNumberOfPages()===1) { doc.addPage(); y=15; }
+    else if (y>ph-(sec.list ? 22 : 25)) { doc.addPage(); y=15; }
     doc.setFont('helvetica','normal'); doc.setFontSize(10.5); doc.setTextColor(...blue);
     doc.text(sec.title,mx,y); y+=2;
     const cols={};
@@ -341,10 +343,14 @@ async function tkDownloadPdf() {
     else { cols[0]={cellWidth:8}; cols[1]={cellWidth:width-8}; }
     const body=sec.rows || sec.list.map(x=>['•',x]);
     const opts={startY:y, margin:{left:mx,right:mx,top:15,bottom:9}, theme:'grid', tableWidth:width,
-      body, columnStyles:cols, styles:{font:'helvetica',fontStyle:'normal',fontSize:sec.list?8.5:9,textColor:blue,lineColor:line,lineWidth:.12,cellPadding:{top:.48,bottom:.48,left:1.9,right:1.9},overflow:'linebreak',valign:'top'},
+      body, columnStyles:cols, styles:{font:'helvetica',fontStyle:'normal',fontSize:sec.list?8.5:sec.checklist?10:9,textColor:blue,lineColor:line,lineWidth:.12,cellPadding:{top:.48,bottom:.48,left:1.9,right:1.9},overflow:'linebreak',valign:'top'},
       rowPageBreak:'avoid',
       didParseCell: e=>{
         if(e.section==='body') {
+          if(sec.checklist) {
+            e.cell.styles.cellPadding={top:2.5,bottom:2.5,left:1.9,right:1.9};
+            if(e.column.index>0) e.cell.text=[' '];
+          }
           if(e.row.index%2===0 && sec.rows) e.cell.styles.fillColor=[247,250,252];
           if(e.column.index===0 && sec.rows) e.cell.styles.textColor=muted;
           if(sec.rows && ['System','Einwirkzeit zum Wirkspektrum'].includes(e.row.raw[0]) && e.cell.raw!=='–') e.cell.styles.fontStyle='bold';
@@ -359,6 +365,13 @@ async function tkDownloadPdf() {
             }
           }
         }
+      },
+      didDrawCell: e=>{
+        if(!sec.checklist || e.section!=='body' || e.column.index===0)return;
+        const x=e.cell.x+e.cell.width/2,y=e.cell.y+e.cell.height/2;
+        if(e.cell.raw==='yes') {
+          doc.setFillColor(36,113,47);doc.circle(x,y,.76,'F');
+        }
       }};
     if(sec.cols) {
       opts.head=[sec.cols];
@@ -366,6 +379,14 @@ async function tkDownloadPdf() {
     }
     doc.autoTable(opts);
     y=doc.lastAutoTable.finalY+3.8;
+    if(sec.checklist) {
+      doc.setFont('helvetica','normal');doc.setFontSize(8.5);doc.setTextColor(...muted);
+      doc.setFillColor(36,113,47);doc.circle(mx+2,y-1,.76,'F');
+      doc.text('Punkt = Merkmal trifft zu und ist belegt. Leeres Feld = nicht zutreffend oder nicht belegt.',mx+5,y);
+      y+=4.5;
+      doc.text('Die Wirksamkeit gilt für die auf Seite 1 angegebene Einwirkzeit und bei Konzentraten für die gewählte Konzentration.',mx,y);
+      y+=7;
+    }
   }
   const pages=doc.getNumberOfPages();
   for(let i=1;i<=pages;i++){
@@ -1078,7 +1099,22 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
   if(!cols.length)notes.push('Keine Produktdaten für den Export verfügbar.');
   if(t.beispiel)notes.push('Beispielrechnung mit angenommenen Werten, kein Kundenvergleich.');
   sections.push({title:'Hinweise zur Einordnung',list:notes});
-  return {title:t.beispiel?'Materialkosten pro Tuch · Beispiel':'Materialkosten pro Tuch',date,institution,sections};
+  const spectrumRows=[
+    ['Begrenzt viruzid',/^Begrenzt viruzid(?: \(.*\))?$/i],
+    ['Begrenzt viruzid PLUS',/^Begrenzt viruzid PLUS(?: \(.*\))?$/i],
+    ['Viruzid',/^Viruzid(?: \(.*\))?$/i],
+    ['Sporizid',/^Sporizid(?: \(.*\))?$/i]
+  ];
+  const checklist=!forExcel && cols.length>1 ? {
+    title:'Produktstärken im Vergleich',checklist:true,
+    cols:['Merkmal',...cols.map(c=>c.label)],
+    rows:[
+      ['Gebrauchsfertig: kein Anmischen und Befüllen',...cols.map(c=>c.dry?'':'yes')],
+      ['Rolle / Set und Flüssigkeit getrennt wählbar',...cols.map(c=>c.dry?'yes':'')],
+      ...spectrumRows.map(([name,pattern])=>[name,...cols.map(c=>pattern.test(c.use.spectrum)?'yes':'')])
+    ].filter(row=>row.slice(1).includes('yes'))
+  } : null;
+  return {title:t.beispiel?'Materialkosten pro Tuch · Beispiel':'Materialkosten pro Tuch',date,institution,sections,checklist};
 }
 function tkArticleHeader(title, subtitle, action, editing, controls, prefix) {
   return `<div class="tk-artikel">
