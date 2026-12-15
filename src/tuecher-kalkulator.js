@@ -196,7 +196,7 @@ function tkEditableColumns() {
     if(!keep(x)) return;
     if(model.preis===null && !missing.some(([r])=>r===6))missing=[...missing,[6,false]];
     out.push({name:tkSkuName(x,'Gebrauchsfertige Tücher'), type:'Vorgetränkt', dimensions:tkWipeDimensions(x), count:model.stueck, price:model.preis,
-      discard:model.verworfen, total:model.preis, unit:model.proTuch, usable:model.proNutzbar, missing});
+      discard:model.verworfen, total:model.preis, unit:model.proTuch, usable:model.proNutzbar, missing,use:tkRtuUse(x.produktId)});
   };
   rtu(t.w,tkCalcW());
   tkRtuSlots.forEach(k=>{const x=t[k]; if(x.on&&x.produktId)rtu(x,tkCalcCompetition(x));});
@@ -216,7 +216,7 @@ function tkEditableColumns() {
     out.push({name, type, dimensions:tkWipeDimensions(x), count:model.stueck, price:model.preis, dispenser:model.spender,
       liquidPrice:v.money('fPreis'), volumeL:packageMl===null?null:packageMl/1000, volumes, volumeLabel, fill:tkFillLitres(x),
       pct:type==='Konzentrat in %'?v.pos('prozent'):null, mlIn:v.pos('konzMl'), direct:v.money('fDirekt',true), discard:model.verworfen,
-      ml:model.mlKonz, liquid:model.fluid,total:model.befuellung,unit:model.proTuch,usable:model.proNutzbar,missing,optisal:tkOptisal(x)});
+      ml:model.mlKonz, liquid:model.fluid,total:model.befuellung,unit:model.proTuch,usable:model.proNutzbar,missing,optisal:tkOptisal(x),use:tkLiquidUse(x)});
   };
   if (t.vergleich && keep(t.d)) dry(t.d,tkCalcD(),[t.d.titel || 'Selbst getränkte Tücher',t.d.fluidName].filter(Boolean).join(' · '));
   const plan=tkCompExcelPlan(t);
@@ -238,8 +238,8 @@ function tkMakeEditableSheet(XLSX, cols) {
   const euroFormat='#,##0.00## "€"', cent='0.00 "ct"';
   const euroIn=(c,k)=>({t:typeof c[k]==='number'?'n':'s',v:c[k]??'',z:euroFormat});
   const r=[
-    ['Werte ändern · Materialkosten pro Tuch'],
-    [cols.some(c=>c.missing?.length) ? 'Rote Preisfelder ausfüllen. Die Ergebnisse rechnen automatisch neu. Hellblaue Eingaben sind änderbar.' : 'Hellblaue Felder ändern. Die Ergebnisse darunter werden per Formel neu berechnet.'],
+    ['Tücher-Kalkulation · Materialkosten pro Tuch'],
+    [cols.some(c=>c.missing?.length) ? 'Bitte Preis nachtragen: Rote Felder ausfüllen. Die Ergebnisse darunter rechnen automatisch neu.' : 'Preis und Menge hier ändern. Die Ergebnisse darunter rechnen automatisch neu.'],
     row('Produkt',c=>c.name),
     row('Rechenart',c=>c.type),
     row('Tücher je Packung / Rolle / Set',c=>val(c,'count')),
@@ -271,9 +271,24 @@ function tkMakeEditableSheet(XLSX, cols) {
     [],
     ['Gebinde in Zeile 21 wählen oder den individuellen Inhalt in Zeile 9 (Liter) ändern.'],
     ['Bei neuer Gebindegröße bitte auch den Nettopreis des gewählten Gebindes anpassen.'],
-    ['Nur Materialkosten, ohne Personalaufwand. Für Konzentration und Einsatz gelten Herstellerangaben und Hygieneplan.'],
+    ['Alle Preise zzgl. MwSt. Nur Materialkosten, ohne Personalaufwand. Für Konzentration und Einsatz gelten Herstellerangaben und Hygieneplan.'],
     [],
-    row('Tuchmaße',c=>c.dimensions || '–')
+    row('Tuchmaße',c=>c.dimensions || '–'),
+    row('Einsatz',c=>c.use?.use||'–'),
+    ...['Wirkspektrum (Auszug)','Einwirkzeit zum Wirkspektrum'].map((label,i)=>row(label,(c,k)=>{
+      const original=(i?c.use?.time:c.use?.spectrum)||'–';
+      const quote=x=>'"'+x.replace(/"/g,'""')+'"';
+      if(c.optisal) {
+        const f=tkOptisalRates.reduceRight((rest,r)=>'IF('+k+'11='+r.pct+','+quote(i?tkOptisalRateText(r):r.spectrum)+','+rest+')','"Herstellerangaben prüfen"');
+        return cell(f,original);
+      }
+      if(c.type==='Konzentrat in %'&&c.pct!=null&&c.use?.source) {
+        return cell('IF('+k+'11='+c.pct+','+quote(original)+',"Herstellerangaben prüfen")',original);
+      }
+      return original;
+    })),
+    [],
+    [tkCostNote]
   ];
   const sh=XLSX.utils.aoa_to_sheet(r);
   sh['!cols']=[{wch:58},...cols.map(()=>({wch:35}))];
@@ -591,6 +606,7 @@ function tkWriteBrandedWorkbook(XLSX,book,filename,rowStyles,scenario,editable) 
   for(let i=0;i<book.SheetNames.length;i++){
     const sheet=read('/xl/worksheets/sheet'+(i+1)+'.xml'), doc=sheet.doc;
     const mlRules=[], bookSheet=book.Sheets[book.SheetNames[i]];
+    const editingSheet=book.SheetNames[i]==='Tücher-Kalkulation';
     for(const cell of doc.getElementsByTagName('c')){
       const ref=cell.getAttribute('r');
       const source=bookSheet[ref];
@@ -598,14 +614,13 @@ function tkWriteBrandedWorkbook(XLSX,book,filename,rowStyles,scenario,editable) 
       if(source?.z===tkMlFormat) {
         const whole=typeof source.v!=='number' || Number(source.v.toFixed(2))%1===0;
         volumeFormat=whole?tkMlIntegerFormat:tkMlFormat;
-        if(i>0)mlRules.push({ref,whole});
+        mlRules.push({ref,whole});
       }
       const n=Number(ref.replace(/^[A-Z]+/,''));
-      const editing=book.SheetNames[i]==='Werte ändern';
+      const editing=book.SheetNames[i]==='Tücher-Kalkulation';
       const sourceCol=editable[XLSX.utils.decode_cell(ref).c-1];
-      const isInput=sourceCol && ((n>=5&&n<=14&&(n!==9||!tkEditableUsesPreset(sourceCol)))||(n===21&&tkEditableUsesPreset(sourceCol)));
-      const role=i===0 ? (tkIsPendingPrice(source?.v) ? 'pending' : rowStyles.prices.has(ref) ? 'price' : rowStyles.head.has(n) ? 'head' : n===1 ? 'title' : n%2===0 ? 'band' : 'body')
-        : editing ? (n===1?'title':n===3?'head': isInput?'input': !ref.startsWith('A')&&n===19?'price':n%2===0?'band':'body')
+      const isInput=sourceCol && ((n>=5&&n<=14)||(n===21&&tkEditableUsesPreset(sourceCol)));
+      const role=editing ? (n===1?'title':n===3?'head': n===2&&ref==='A2'&&tkIsPendingPrice(source?.v)?'pending': isInput?'input': !ref.startsWith('A')&&n===19?'price':n%2===0?'band':'body')
         : (ref==='B13' ? 'price' : ref==='B3'?'input': n===1 ? 'title' : /^[D-G]2$/.test(ref) ? 'head' : n%2===0 ? 'band' : 'body');
       cell.setAttribute('s',String(style(Number(cell.getAttribute('s')||'0'),role,volumeFormat)));
     }
@@ -615,7 +630,7 @@ function tkWriteBrandedWorkbook(XLSX,book,filename,rowStyles,scenario,editable) 
       add(rule,'formula1').textContent='$D$3:$D$'+(2+tkOptisalRates.length);
       const data=doc.getElementsByTagName('sheetData')[0];data.after(dv);
     }
-    if(book.SheetNames[i]==='Werte ändern'){
+    if(editingSheet){
       const options=editable.flatMap((c,j)=>{
         const col=XLSX.utils.encode_col(j+1);
         if(tkEditableUsesPreset(c)) return [{ref:col+'21',items:c.volumes.map(v=>v[1]),restricted:true}];
@@ -677,51 +692,16 @@ function tkXlsxValue(label, value) {
   return Number.isFinite(n) ? {t:'n', v:n, z} : value;
 }
 async function tkDownloadExcel(button) {
-  // Nur freigegebene Daten; fehlende Eingaben bleiben numerisch bearbeitbar.
-  const model = tkReportModel({includeInstitution:false,forExcel:true});
-  const scenario = tkExcelScenario();
-  const editable = tkEditableColumns();
-  button.disabled = true;
+  const editable=tkEditableColumns();
+  button.disabled=true;
   try {
-    const XLSX = await tkLoadXlsx();
-    const columns = Math.max(2,...model.sections.map(sec=>sec.cols?.length||2));
-    const blank=()=>Array(columns-1).fill(' ');
-    const rows = [[model.title,...blank()]];
-    if (editable.some(c=>c.missing?.length)) rows.push([tkPendingPrice+': Rote Preisfelder im Blatt „Werte ändern“ ausfüllen.',...blank()]);
-    const head=new Set(), prices=new Set();
-    const row=(entry,isHead=false)=>{
-      rows.push(entry);
-      if(isHead) head.add(rows.length);
-    };
-    model.sections.forEach(sec => {
-      rows.push([]);
-      row([sec.title,...blank()],true);
-      if (sec.cols) row(sec.cols,true);
-      if (sec.rows) sec.rows.forEach(([label, ...values]) => {
-        values.forEach((value,i)=> {if(tkIsUnitPrice(label,value))prices.add(XLSX.utils.encode_cell({r:rows.length,c:i+1}));});
-        row([label, ...values.map(value => tkXlsxValue(label, value))]);
-      });
-      if (sec.list) sec.list.forEach(value => row([value]));
-    });
-    const sheet = XLSX.utils.aoa_to_sheet(rows);
-    sheet['!cols'] = [{wch:41},...Array.from({length:columns-1},()=>({wch:columns>2?39:83}))];
-    sheet['!rows'] = rows.map((r,i)=>{
-      const lines=Math.max(1,...r.map((v,j)=>{
-        const str=(typeof v==='string' ? v : '');
-        const width=j===0?37:columns>2?35:77;
-        return str.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/width)),0);
-      }));
-      return { hpt:i===0?25:Math.max(17,lines*14+4) };
-    });
-    const book = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(book, sheet, 'Tücher-Kalkulation');
-    const filename = tkFilename().replace(/\.pdf$/, '.xlsx');
-    if (scenario) XLSX.utils.book_append_sheet(book, tkExcelScenarioSheet(XLSX,scenario), 'Konzentration wählen');
-    if (editable.length) XLSX.utils.book_append_sheet(book, tkMakeEditableSheet(XLSX,editable), 'Werte ändern');
-    tkWriteBrandedWorkbook(XLSX, book, filename, {head,prices},scenario,editable);
-  } catch (error) {
+    const XLSX=await tkLoadXlsx();
+    const book=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book,tkMakeEditableSheet(XLSX,editable),'Tücher-Kalkulation');
+    tkWriteBrandedWorkbook(XLSX,book,tkFilename().replace(/\.pdf$/,'.xlsx'),null,null,editable);
+  } catch(error) {
     alert('Excel-Download nicht möglich. Bitte lade die App online neu und versuche es erneut.');
-  } finally { button.disabled = false; }
+  } finally { button.disabled=false; }
 }
 function tkVertraulichHtml(side) {
   const x = state.tk[side];
@@ -923,7 +903,7 @@ function tkCompetitionCard() {
       <ul class="tk-steps" id="tkCSteps"></ul>
       <p class="tk-warn" id="tkCOpen"></p>
       <label class="tk-check"><input type="checkbox" data-tk-check="c.exportAus" disabled> Wettbewerbsdaten in PDF und Excel übernehmen</label>
-      <p class="tk-hint">Abwählbar. Fehlende Preise werden im PDF markiert. Sind die übrigen Angaben vollständig, lassen sich die Preise in Excel unter „Werte ändern“ nachtragen. Die Liste belegt keine Wirksamkeit oder Kompatibilität.</p>` : ''}
+      <p class="tk-hint">Abwählbar. Fehlende Preise werden im PDF markiert. Sind die übrigen Angaben vollständig, lassen sich die Preise direkt in der Excel-Tabelle nachtragen. Die Liste belegt keine Wirksamkeit oder Kompatibilität.</p>` : ''}
   </section>`;
 }
 const tkStorageKey='tkCalc3';
