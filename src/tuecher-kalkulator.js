@@ -3,7 +3,7 @@
 (() => {
 'use strict';
 
-const tkMlFormat='0.## "ml"', tkExcelLitreFormat='0.0### "L"';
+const tkMlFormat='0.## "ml"', tkMlIntegerFormat='0 "ml"', tkExcelLitreFormat='0.0### "L"';
 function tkExcelLitres(value) {
   return typeof value==='number' && Number.isFinite(value) ? {t:'n',v:value,z:tkExcelLitreFormat} : '–';
 }
@@ -550,24 +550,51 @@ function tkWriteBrandedWorkbook(XLSX,book,filename,rowStyles,scenario,editable) 
   };
   const normal=font(11,colors.blue), price=font(11,colors.blue,true), heading=font(11,colors.white), title=font(15,colors.blue);
   const filled={body:0,band:fill(colors.soft),price:fill(colors.pale),input:fill('FFE7F2FA'),head:fill(colors.blue),title:fill(colors.pale)};
-  let missingStyle=null;
-  if(missingCells.length) {
+  const ensureDxfs=()=>{
     let dxfs=sd.getElementsByTagName('dxfs')[0];
     if(!dxfs) {
       dxfs=add(sd.documentElement,'dxfs');
       const following=Array.from(sd.documentElement.children).find(el=>['tableStyles','colors','extLst'].includes(el.localName));
       if(following)sd.documentElement.insertBefore(dxfs,following);
     }
+    return dxfs;
+  };
+  let missingStyle=null;
+  if(missingCells.length) {
+    const dxfs=ensureDxfs();
     missingStyle=dxfs.children.length;
     const pattern=add(add(add(dxfs,'dxf'),'fill'),'patternFill',{patternType:'solid'});
     add(pattern,'fgColor',{rgb:'FFFECACA'});
     add(pattern,'bgColor',{rgb:'FFFECACA'});
     count(dxfs);
   }
+  const formats=sd.getElementsByTagName('numFmts')[0];
+  const mlFormatIds=new Map();
+  const mlDxfIds=new Map();
+  const mlFormatId=code=>{
+    if(!mlFormatIds.has(code)) {
+      let entry=[...formats.children].find(el=>el.getAttribute('formatCode')===code);
+      if(!entry) {
+        const id=Math.max(163,...[...formats.children].map(el=>Number(el.getAttribute('numFmtId'))))+1;
+        entry=add(formats,'numFmt',{numFmtId:id,formatCode:code});count(formats);
+      }
+      mlFormatIds.set(code,entry.getAttribute('numFmtId'));
+    }
+    return mlFormatIds.get(code);
+  };
+  const mlDxf=code=>{
+    if(!mlDxfIds.has(code)) {
+      const dxfs=ensureDxfs(), id=dxfs.children.length;
+      add(add(dxfs,'dxf'),'numFmt',{numFmtId:mlFormatId(code),formatCode:code});
+      count(dxfs);mlDxfIds.set(code,id);
+    }
+    return mlDxfIds.get(code);
+  };
   const map=new Map(), original=[...xfs.children];
-  const style=(base,role)=>{
-    const key=base+':'+role; if(map.has(key)) return map.get(key);
+  const style=(base,role,volumeFormat)=>{
+    const key=base+':'+role+':'+(volumeFormat||''); if(map.has(key)) return map.get(key);
     const idx=xfs.children.length, x=(original[base] || original[0]).cloneNode(true);
+    if(volumeFormat) {x.setAttribute('numFmtId',mlFormatId(volumeFormat));x.setAttribute('applyNumberFormat','1');}
     x.setAttribute('fontId',String(role==='price' ? price : role==='head' ? heading : role==='title' ? title : normal));
     x.setAttribute('fillId',String(filled[role]));x.setAttribute('applyFont','1');x.setAttribute('applyFill','1');x.setAttribute('applyAlignment','1');
     const old=x.getElementsByTagName('alignment')[0];if(old)old.remove();
@@ -576,8 +603,16 @@ function tkWriteBrandedWorkbook(XLSX,book,filename,rowStyles,scenario,editable) 
   };
   for(let i=0;i<book.SheetNames.length;i++){
     const sheet=read('/xl/worksheets/sheet'+(i+1)+'.xml'), doc=sheet.doc;
+    const mlRules=[], bookSheet=book.Sheets[book.SheetNames[i]];
     for(const cell of doc.getElementsByTagName('c')){
       const ref=cell.getAttribute('r');
+      const source=bookSheet[ref];
+      let volumeFormat;
+      if(source?.z===tkMlFormat) {
+        const whole=typeof source.v!=='number' || Number(source.v.toFixed(2))%1===0;
+        volumeFormat=whole?tkMlIntegerFormat:tkMlFormat;
+        if(i>0)mlRules.push({ref,whole});
+      }
       const n=Number(ref.replace(/^[A-Z]+/,''));
       const editing=book.SheetNames[i]==='Werte ändern';
       const sourceCol=editable[XLSX.utils.decode_cell(ref).c-1];
@@ -585,7 +620,7 @@ function tkWriteBrandedWorkbook(XLSX,book,filename,rowStyles,scenario,editable) 
       const role=i===0 ? (rowStyles.prices.has(ref) ? 'price' : rowStyles.head.has(n) ? 'head' : n===1 ? 'title' : n%2===0 ? 'band' : 'body')
         : editing ? (n===1?'title':n===3?'head': isInput?'input': !ref.startsWith('A')&&n===19?'price':n%2===0?'band':'body')
         : (ref==='B13' ? 'price' : ref==='B3'?'input': n===1 ? 'title' : /^[D-G]2$/.test(ref) ? 'head' : n%2===0 ? 'band' : 'body');
-      cell.setAttribute('s',String(style(Number(cell.getAttribute('s')||'0'),role)));
+      cell.setAttribute('s',String(style(Number(cell.getAttribute('s')||'0'),role,volumeFormat)));
     }
     if(book.SheetNames[i]==='Konzentration wählen' && scenario){
       const dv=doc.createElementNS(ns,'dataValidations');dv.setAttribute('count','1');
@@ -616,6 +651,14 @@ function tkWriteBrandedWorkbook(XLSX,book,filename,rowStyles,scenario,editable) 
         add(rule,'formula').textContent='OR(NOT(ISNUMBER('+ref+')),'+ref+(zero?'<':'<=')+'0)';
         doc.getElementsByTagName('sheetData')[0].after(cf);
       }
+    }
+    // Keep the unit after formula recalculation or manual input without displaying a bare decimal separator.
+    for(const [j,{ref,whole}] of mlRules.entries()) {
+      const cf=doc.createElementNS(ns,'conditionalFormatting');
+      cf.setAttribute('sqref',ref);
+      const rule=add(cf,'cfRule',{type:'expression',dxfId:mlDxf(whole?tkMlFormat:tkMlIntegerFormat),priority:missingCells.length+j+1});
+      add(rule,'formula').textContent='IF(ISNUMBER('+ref+'),MOD(ROUND('+ref+',2),1)'+(whole?'<>':'=')+'0,FALSE)';
+      doc.getElementsByTagName('sheetData')[0].after(cf);
     }
     save(sheet);
   }
