@@ -43,16 +43,40 @@ function tkRtuUse(id) {
 function tkConcentration(x) {
   if (x.fluidTyp!=='konzentrat' || x.konzWeg!=='prozent') return null;
   const n=tkNum(x.prozent);
-  return Number.isFinite(n) && n>0 && n<=100 && (!tkOptisal(x) || [1,2].includes(n)) ? n : null;
+  return Number.isFinite(n) && n>0 && n<=100 && (!tkOptisal(x) || tkOptisalRate(n)!==undefined) ? n : null;
 }
 const tkLimEN='Begrenzt viruzid (EN 14476)';
 const tkPlusEN='Begrenzt viruzid PLUS (EN 14476)';
 const tkViruEN='Viruzid (EN 14476)';
+const tkBV='Bakterizid/levurozid (VAH/EN 16615)';
+const tkOptisalRates=[
+  {pct:.5, minutes:60, spectrum:tkLimEN, condition:'niedrige und hohe Belastung',
+    extra:'Auch bakterizid/levurozid bei 60 Min. (VAH/EN 16615, hohe Belastung, mit Mechanik).'},
+  {pct:1, minutes:60, spectrum:tkPlusEN, condition:'niedrige und hohe Belastung',
+    extra:'Begrenzt viruzid: 15 Min. (EN 14476, niedrige und hohe Belastung). Bakterizid/levurozid: 30 Min. (VAH/EN 16615, hohe Belastung, mit Mechanik).'},
+  {pct:1.5, minutes:15, spectrum:tkBV, condition:'hohe Belastung, mit Mechanik',
+    extra:'Auch tuberkulozid: 60 Min. (M. terrae, EN 14348, hohe Belastung).'},
+  {pct:2, minutes:30, spectrum:tkPlusEN, condition:'niedrige und hohe Belastung'},
+  {pct:2.5, minutes:5, spectrum:tkBV, condition:'hohe Belastung, mit Mechanik'},
+  {pct:3, minutes:60, spectrum:'Fungizid (A. brasiliensis, DGHM)', condition:'hohe Belastung; ergänzendes Prüfergebnis'}
+];
+function tkOptisalRate(pct) { return tkOptisalRates.find(r=>r.pct===pct); }
+function tkOptisalRateText(r) { return r.minutes+' Min. bei '+tkNumFmt(r.pct)+' % ('+r.condition+')'; }
+function tkOptisalDoseHtml() {
+  const showAll=!state.tk.scopeFilter;
+  const values=tkOptisalRates.filter(r=>showAll||tkInVirusSporeFilter(r.spectrum))
+    .map(r=>[String(r.pct).replace('.',','),tkNumFmt(r.pct)+' %']);
+  const selected=tkConcentration(state.tk.d);
+  return '<p class="tk-label">Konzentration für die Kostenrechnung</p>'+tkSeg('d.prozent',values)+
+    (selected!==null&&!values.some(([v])=>tkNum(v)===selected) ? tkHiddenDoseHint(selected) : '')+
+    '<p class="tk-hint">Das Wirkspektrum hängt von der gewählten Konzentration ab.</p>';
+}
+
 // Exact documented concentrations; never infer a higher claim or interpolate.
 const tkLiquidTimes={
   'optisal-plus': {
     source:tkPif(100027,3), use:'Alkoholfrei, auch patientennah. Längere Einwirkzeiten bei planbaren Einsätzen.',
-    rows:{1:[tkPlusEN,'60 Min. bei 1 % (niedrige und hohe Belastung)'],2:[tkPlusEN,'30 Min. bei 2 % (niedrige und hohe Belastung)']}
+    rows:Object.fromEntries(tkOptisalRates.map(r=>[r.pct,[r.spectrum,tkOptisalRateText(r)]]))
   },
   'optisal-n': {
     source:tkPif(100026,4), use:'Für geeignete Oberflächen; Herstellerangaben und Hygieneplan beachten.',
@@ -101,6 +125,12 @@ const tkLiquidTimes={
     rows:{0.5:['Begrenzt viruzid','15 Min. bei 0,5 %'],1:['Noroviren (Surrogat MNV)','30 Min. bei 1 %'],2:['Viruzid','120 Min. bei 2 %']}
   }
 };
+function tkInVirusSporeFilter(spectrum) {
+  return /^(?:begrenzt viruzid(?: plus)?|viruzid|sporizid)(?:\s*\(|$)/i.test(spectrum||'');
+}
+function tkHiddenDoseHint(n) {
+  return '<p class="tk-hint">Ausgewählt: '+escapeHtml(tkNumFmt(n))+' %. Nicht im Filter; die Kalkulation bleibt unverändert.</p>';
+}
 function tkLiquidUse(x) {
   const product=x.fluidProductId || x.fluidId;
   const data=tkLiquidTimes[product];
@@ -113,7 +143,7 @@ function tkLiquidUse(x) {
   return {use,
     spectrum:hit ? hit[0] : 'Für den gewählten Rechenwert nicht hinterlegt',
     time:hit ? hit[1]+op : 'Für diese Eingabe keine Einwirkzeit ableitbar. Herstellerangaben prüfen.',
-    source:data.source
+    source:data.source, extra:tkOptisal(x)?tkOptisalRate(conc)?.extra:''
   };
 }
 function tkUseForSide(side) {
@@ -124,6 +154,7 @@ function tkUseForSide(side) {
 }
 function tkUseDetails(x) {
   return '<strong>'+escapeHtml(x.spectrum)+'</strong><br>'+escapeHtml(x.time)+
+    (x.extra?'<br>'+escapeHtml(x.extra):'')+
     (x.source?' <a href="'+escapeHtml(x.source)+'" target="_blank" rel="noopener noreferrer">Produktinformation</a>':'');
 }
 function tkUseHtml(side, part) {
@@ -171,14 +202,22 @@ function tkVolumeInput(c, candidate) {
   const match=(tkCompetitorVolumes[c.fluidProductId] || []).find(v=>v[0]===candidate);
   c.volume=match?.[0] || ''; c.fInhalt=match ? String(match[2]) : ''; c.fInhaltUnit='l';
 }
-const tkPercentOptions=[['0,5','0,5 %'],['1','1 %'],['1,5','1,5 %'],['2','2 %']];
+const tkQuickPct=[.5,1,1.5,2];
 function tkPercentQuick(side) {
   const x=state.tk[side], n=tkNum(x.prozent);
-  const individual=x.prozentIndividuell || n!==null && ![.5,1,1.5,2].includes(n);
-  const active=individual ? 'individuell' : tkPercentOptions.find(([value])=>tkNum(value)===n)?.[0];
+  const known=tkLiquidTimes[x.fluidProductId||x.fluidId]?.rows || {};
+  const dataRates=Object.keys(known).map(Number);
+  const rates=state.tk.scopeFilter ? dataRates.filter(p=>tkInVirusSporeFilter(known[p][0]))
+    : [...new Set([...tkQuickPct,...dataRates])];
+  rates.sort((a,b)=>a-b);
+  const showInput=!state.tk.scopeFilter && (x.prozentIndividuell || n!==null && !rates.includes(n));
+  const options=rates.map(p=>[String(p).replace('.',','),tkNumFmt(p)+' %']);
+  if(!state.tk.scopeFilter) options.push(['individuell','Individuell']);
+  const active=showInput ? 'individuell' : options.find(([value])=>tkNum(value)===n)?.[0];
   return `<p class="tk-label">Konzentration für die Kostenrechnung (Vol.-%)</p>
-    <div class="acq-seg tk-seg">${[...tkPercentOptions,['individuell','Individuell']].map(([value,label])=>`<button type="button" class="filter-chip ${active===value?'active':''}" aria-pressed="${active===value}" data-tk-set="${side}.prozentwahl" data-val="${value}">${label}</button>`).join('')}</div>
-    ${individual ? tkField(side+'.prozent','Individuelle Konzentration (Vol.-%)','') : ''}`;
+    ${options.length ? `<div class="acq-seg tk-seg">${options.map(([value,label])=>`<button type="button" class="filter-chip ${active===value?'active':''}" aria-pressed="${active===value}" data-tk-set="${side}.prozentwahl" data-val="${value}">${label}</button>`).join('')}</div>` : '<p class="tk-hint">Für diesen Filter sind keine Werte hinterlegt. Unter „Alle Konzentrationen“ kannst du die Kosten frei berechnen.</p>'}
+    ${state.tk.scopeFilter && Number.isFinite(n) && !rates.includes(n) ? tkHiddenDoseHint(n) : ''}
+    ${showInput ? tkField(side+'.prozent','Individuelle Konzentration (Vol.-%)','') : ''}`;
 }
 function tkFillLitres(x) {
   const n=tkNum(String(x.fuell??'').replace(/\s*l$/i,''));
@@ -213,7 +252,7 @@ function tkEditableColumns() {
     out.push({name, type, count:model.stueck, price:model.preis, dispenser:model.spender,
       liquidPrice:v.money('fPreis'), volumeL:packageMl===null?null:packageMl/1000, volumes, volumeLabel, fill:tkFillLitres(x),
       pct:type==='Konzentrat in %'?v.pos('prozent'):null, mlIn:v.pos('konzMl'), direct:v.money('fDirekt',true), discard:model.verworfen,
-      ml:model.mlKonz, liquid:model.fluid,total:model.befuellung,unit:model.proTuch,usable:model.proNutzbar,missing});
+      ml:model.mlKonz, liquid:model.fluid,total:model.befuellung,unit:model.proTuch,usable:model.proNutzbar,missing,optisal:tkOptisal(x)});
   };
   if (t.vergleich && keep(t.d)) dry(t.d,tkCalcD(),[t.d.titel || 'Selbst getränkte Tücher',t.d.fluidName].filter(Boolean).join(' · '));
   const plan=tkCompExcelPlan(t);
@@ -256,7 +295,8 @@ function tkMakeEditableSheet(XLSX, cols) {
     [],
     row('Berechnete Flüssigkeitsmenge je Befüllung (ml)',(c,k)=>{
       const a=i=>k+i;
-      const f='IFERROR(IF('+a(4)+'="Konzentrat in %",IF(AND(ISNUMBER('+a(10)+'),'+a(10)+'>0,ISNUMBER('+a(11)+'),'+a(11)+'>0,'+a(11)+'<=100),'+a(10)+'*1000*'+a(11)+'/100,""),IF('+a(4)+'="Konzentrat in ml",IF(AND(ISNUMBER('+a(12)+'),'+a(12)+'>0),'+a(12)+',""),IF('+a(4)+'="Vormischung",IF(AND(ISNUMBER('+a(10)+'),'+a(10)+'>0),'+a(10)+'*1000,""),""))),"")';
+      const allowed=c.optisal?',OR('+tkOptisalRates.map(r=>a(11)+'='+r.pct).join(',')+')':'';
+      const f='IFERROR(IF('+a(4)+'="Konzentrat in %",IF(AND(ISNUMBER('+a(10)+'),'+a(10)+'>0,ISNUMBER('+a(11)+'),'+a(11)+'>0,'+a(11)+'<=100'+allowed+'),'+a(10)+'*1000*'+a(11)+'/100,""),IF('+a(4)+'="Konzentrat in ml",IF(AND(ISNUMBER('+a(12)+'),'+a(12)+'>0),'+a(12)+',""),IF('+a(4)+'="Vormischung",IF(AND(ISNUMBER('+a(10)+'),'+a(10)+'>0),'+a(10)+'*1000,""),""))),"")';
       return cell(f,c.ml,'0.##');
     }),
     row('Berechnete Flüssigkeitskosten (€)',(c,k)=>cell('IFERROR(IF('+k+'4="Vorgetränkt",0,IF('+k+'4="Kosten je Befüllung",IF(AND(ISNUMBER('+k+'13),'+k+'13>=0),'+k+'13,""),IF(AND(ISNUMBER('+k+'16),ISNUMBER('+k+'8),'+k+'8>0,ISNUMBER('+k+'9),'+k+'9>0),'+k+'16*'+k+'8/('+k+'9*1000),""))),"")',c.type==='Vorgetränkt'?0:c.liquid,euroFormat)),
@@ -386,34 +426,46 @@ function tkExcelScenario() {
   const pr = tkNum(tkDryInput(d).prozent);
   return { title:(d.setId === 'one-system-basic' ? 'ONE SYSTEM BASIC' : 'ONE SYSTEM PLUS')+' mit OPTISAL PLUS', fill:tkNum(tkSetFill(d))*1000,
     set:model.preis + model.spender, count:model.stueck, price:p, volume:n * (d.fInhaltUnit === 'l' ? 1000 : 1),
-    selected:[1,2].includes(pr) ? pr : null };
+    selected:tkOptisalRate(pr) ? pr : null };
 }
 function tkExcelScenarioSheet(XLSX, calc) {
-  const pct = calc.selected, ml = pct === null ? '' : calc.fill * pct / 100;
-  const fluid = ml === '' ? '' : ml * calc.price / calc.volume;
-  const amount = fluid === '' ? '' : calc.set + fluid;
-  const cell = (f, v, z) => ({t:typeof v === 'number' ? 'n' : 's',f,v,z});
-  const valid = 'OR(B3="1 %",B3="2 %")';
-  const sheet = XLSX.utils.aoa_to_sheet([
+  const pct=calc.selected, selected=tkOptisalRate(pct), ml=selected ? calc.fill*pct/100 : '';
+  const fluid=ml==='' ? '' : ml*calc.price/calc.volume;
+  const amount=fluid==='' ? '' : calc.set+fluid;
+  const cell=(f,v,z)=>({t:typeof v==='number'?'n':'s',f,v,z});
+  const end=2+tkOptisalRates.length;
+  const lookup='MATCH(B3,$D$3:$D$'+end+',0)';
+  const valid='ISNUMBER('+lookup+')';
+  const pFormat='0.0" %"';
+  const rows=[
     [calc.title],
-    ['Begrenzt viruzid PLUS · Kostenrechnung, keine Anwendungsempfehlung.'],
-    ['Konzentration auswählen',pct === null ? '' : pct + ' %'],
-    ['Einwirkzeit (Minuten)',cell('IF(B3="1 %",60,IF(B3="2 %",30,""))',pct === null ? '' : pct === 1 ? 60 : 30,'0')],
+    ['OPTISAL PLUS · Kostenrechnung, keine Anwendungsempfehlung.'],
+    ['Konzentration auswählen',{t:typeof pct==='number'?'n':'s',v:pct??'',z:pFormat}],
+    ['Einwirkzeit (Minuten)',cell('IFERROR(INDEX($E$3:$E$'+end+','+lookup+'),"")',selected?.minutes??'','0')],
     ['Fertige Lösung je Befüllung (L)',{t:'n',v:calc.fill/1000,z:'0.0### "L"'}],
-    ['Konzentrat je Befüllung (ml)',cell('IF(B3="1 %",B5*1000/100,IF(B3="2 %",B5*1000/50,""))',ml,'0.##')],
+    ['Konzentrat je Befüllung (ml)',cell('IF('+valid+',B5*1000*B3/100,"")',ml,'0.##')],
     ['Nettopreis Konzentratgebinde (€)',calc.price],
     ['Inhalt Konzentratgebinde (ml)',calc.volume],
     ['Kosten Konzentrat je Befüllung (€)',cell('IF('+valid+',B6*B7/B8,"")',fluid,'0.00##')],
     ['Preis Rolle / Set inkl. ggf. Spender (€)',calc.set],
     ['Nettomaterialkosten je Befüllung (€)',cell('IF('+valid+',B9+B10,"")',amount,'0.00##')],
     ['Tücher je Rolle / Set (nominal)',calc.count],
-    ['Netto pro Tuch (ct, ohne Verwurf)',cell('IF('+valid+',B11/B12*100,"")',amount === '' ? '' : amount/calc.count*100,'0.00')],
-    ['Wasseranteil rechnerisch (ml)',cell('IF('+valid+',B5*1000-B6,"")',ml === '' ? '' : calc.fill-ml,'0.##')],
+    ['Netto pro Tuch (ct, ohne Verwurf)',cell('IF('+valid+',B11/B12*100,"")',amount===''?'':amount/calc.count*100,'0.00')],
+    ['Wasseranteil rechnerisch (ml)',cell('IF('+valid+',B5*1000-B6,"")',ml===''?'':calc.fill-ml,'0.##')],
+    ['Wirkspektrum (Auszug)',cell('IFERROR(INDEX($F$3:$F$'+end+','+lookup+'),"")',selected?.spectrum??'')],
+    ['Prüfbedingungen',cell('IFERROR(INDEX($G$3:$G$'+end+','+lookup+'),"")',selected?.condition??'')],
     [],
     ['Dieses Blatt rechnet neu. Die Kalkulation im ersten Blatt bleibt der ursprüngliche Export.'],
     ['Nur Materialkosten, ohne Personalaufwand. Es gelten Produktinformation und Hygieneplan.']
-  ]);
-  sheet['!cols'] = [{wch:66},{wch:30}];
+  ];
+  rows[1][3]='Konzentration'; rows[1][4]='Minuten'; rows[1][5]='Wirkspektrum (Auszug)'; rows[1][6]='Prüfbedingungen';
+  tkOptisalRates.forEach((r,i)=>{
+    const row=rows[i+2];
+    row[3]={t:'n',v:r.pct,z:pFormat}; row[4]=r.minutes; row[5]=r.spectrum; row[6]=r.condition;
+  });
+  const sheet=XLSX.utils.aoa_to_sheet(rows);
+  sheet['!cols']=[{wch:58},{wch:42},{wch:3},{wch:15},{wch:12},{wch:41},{wch:48}];
+  sheet['!rows']=rows.map((_,i)=>({hpt:i===1?32:25}));
   return sheet;
 }
 function tkWriteBrandedWorkbook(XLSX,book,filename,rowStyles,scenario,editable) {
@@ -484,13 +536,13 @@ function tkWriteBrandedWorkbook(XLSX,book,filename,rowStyles,scenario,editable) 
       const isInput=sourceCol && ((n>=5&&n<=14&&(n!==9||!tkEditableUsesPreset(sourceCol)))||(n===21&&tkEditableUsesPreset(sourceCol)));
       const role=i===0 ? (rowStyles.prices.has(ref) ? 'price' : rowStyles.head.has(n) ? 'head' : n===1 ? 'title' : n%2===0 ? 'band' : 'body')
         : editing ? (n===1?'title':n===3?'head': isInput?'input': !ref.startsWith('A')&&n===19?'price':n%2===0?'band':'body')
-        : (ref==='B13' ? 'price' : n===1 ? 'title' : n===3 ? 'head' : n%2===0 ? 'band' : 'body');
+        : (ref==='B13' ? 'price' : ref==='B3'?'input': n===1 ? 'title' : /^[D-G]2$/.test(ref) ? 'head' : n%2===0 ? 'band' : 'body');
       cell.setAttribute('s',String(style(Number(cell.getAttribute('s')||'0'),role)));
     }
     if(book.SheetNames[i]==='Konzentration wählen' && scenario){
       const dv=doc.createElementNS(ns,'dataValidations');dv.setAttribute('count','1');
       const rule=add(dv,'dataValidation',{type:'list',allowBlank:1,showErrorMessage:1,errorStyle:'stop',sqref:'B3'});
-      add(rule,'formula1').textContent='"1 %,2 %"';
+      add(rule,'formula1').textContent='$D$3:$D$'+(2+tkOptisalRates.length);
       const data=doc.getElementsByTagName('sheetData')[0];data.after(dv);
     }
     if(book.SheetNames[i]==='Werte ändern'){
@@ -781,7 +833,7 @@ function tkCompOwnRoll(c, id) {
 function tkCompInheritedPct(t=state.tk) {
   const upper=t.d, n=tkNum(upper.prozent);
   return t.vergleich && upper.fluidTyp==='konzentrat' && upper.konzWeg==='prozent' &&
-    Number.isFinite(n) && n>0 && n<=100 && (!tkOptisal(upper) || [1,2].includes(n)) ? n : null;
+    Number.isFinite(n) && n>0 && n<=100 && (!tkOptisal(upper) || tkOptisalRate(n)!==undefined) ? n : null;
 }
 function tkCompInheritedFill(t=state.tk) {
   const d=t.d;
@@ -908,7 +960,7 @@ function tkCompetitionCard() {
 }
 function tkDefault() {
   return {
-    volumeInput:true, klinik:'', anschreibenEinrichtung:'', name:'', absender: state.repName || '', beispiel:false, vergleich:false, verwurf:false, wettbewerb:false, c:tkCompetitionDefault(), rtu1:tkExtraDefault(), rtu2:tkExtraDefault(),
+    volumeInput:true, scopeFilter:true, klinik:'', anschreibenEinrichtung:'', name:'', absender: state.repName || '', beispiel:false, vergleich:false, verwurf:false, wettbewerb:false, c:tkCompetitionDefault(), rtu1:tkExtraDefault(), rtu2:tkExtraDefault(),
     w: { produktId:'descosept-sensitive-wipes', size:'100 Tücher', titel:'DESCOSEPT SENSITIVE WIPES', stueck:'100', preis:'', verworfen:'', vertraulich:false, freigabe:false, wechseln:false },
     d: { setId:'one-system-plus', setSize:'100 Tücher', titel:'ONE SYSTEM PLUS', stueck:'100', preis:'', spenderInkl:'ja', spenderPreis:'', fluidId:'optisal-plus', fluidName:'OPTISAL® PLUS', fluidTyp:'konzentrat', fluidSize:'5 L',
          fPreis:'', fInhalt:'5', fInhaltUnit:'l', fuell:'3', fuellUnit:'l', konzWeg:'prozent', prozent:'', volBezug:'ja', konzMl:'',
@@ -961,8 +1013,8 @@ function tkCalcD(input = state.tk.d) {
         if (usedMl !== null) steps.push(`Konzentrat (direkt eingegeben): ${tkNumFmt(usedMl)} ml`);
       } else {
         const fuellMl = toMl('fuell', 'fuellUnit'); const pr = V.pos('prozent');
-        if (pr !== null && (pr > 100 || (tkOptisal(s) && ![1, 2].includes(pr)))) {
-          err.prozent = tkOptisal(s) ? 'Für begrenzt viruzid PLUS bitte 1 % oder 2 % wählen.' : 'Höchstens 100 %.';
+        if (pr !== null && (pr > 100 || (tkOptisal(s) && !tkOptisalRate(pr)))) {
+          err.prozent = tkOptisal(s) ? 'Bitte eine der dokumentierten OPTISAL-PLUS-Konzentrationen wählen.' : 'Höchstens 100 %.';
         }
         if (fuellMl === null && !err.fuell) open.push('Füllmenge der fertigen Lösung');
         if (pr === null && !err.prozent) open.push('Konzentration (%) für dieses System');
@@ -1117,6 +1169,8 @@ function tuecherScreen() {
     ${tkExtraCards(t)}
     <section class="advisor-card">
       <p class="tk-label">Trockentuch-System vergleichen?</p>${tkSeg('vergleich', [[false, 'Nein'], [true, 'Ja']])}
+      <p class="tk-label">Konzentrationsfilter</p>${tkSeg('scopeFilter', [[true, 'Viren & Sporen'], [false, 'Alle Konzentrationen']])}
+      <p class="tk-hint">Vorauswahl: begrenzt viruzid, begrenzt viruzid PLUS, viruzid oder sporizid. Ändert keine bereits gewählten Werte.</p>
       <p class="tk-label">Verworfene Tücher berücksichtigen?</p>${tkSeg('verwurf', [[false, 'Nein'], [true, 'Ja']])}
       ${t.verwurf ? '<p class="tk-hint">Pro System die verworfenen Tücher je Gebinde eintragen. Der normale Stückpreis bleibt stehen, zusätzlich erscheinen die Kosten pro nutzbarem Tuch.</p>' : ''}
     </section>
@@ -1142,12 +1196,12 @@ function tuecherScreen() {
         ${s.fluidSize ? `<p class="tk-hint">Gebindeinhalt: ${escapeHtml(s.fluidSize)}</p>` : tkUnitField('d.fInhalt', 'd.fInhaltUnit', 'Inhalt des Gebindes', 'z. B. 1')}
         ${s.fluidSize ? priceHint(tkListPrice(fluP, s.fluidSize), 'd.fPreis') : ''}` : ''}
       ${fixedFill ? `
-        <p class="tk-label">Konzentration für begrenzt viruzid PLUS</p>${tkSeg('d.prozent', [['1', '1 % · 60 Min.'], ['2', '2 % · 30 Min.']])}
+        ${tkOptisalDoseHtml()}
         <p class="tk-hint">${escapeHtml(tkLitres(tkNum(tkSetFill(s))))} fertige Lösung je Befüllung sind hinterlegt. Die benötigte Menge Konzentrat wird automatisch berechnet.</p>
       ` : s.fluidTyp === 'konzentrat' ? `
         <p class="tk-label">Konzentratmenge berechnen</p>${tkSeg('d.konzWeg', [['prozent', 'Über Konzentration (%)'], ['ml', 'Konzentrat in ml direkt']])}
         ${s.konzWeg === 'ml' ? tkField('d.konzMl', 'Tatsächlich verwendete ml Konzentrat je Befüllung', 'z. B. 30') : `
-          ${tkOptisal(s) ? `<p class="tk-label">Konzentration für begrenzt viruzid PLUS</p>${tkSeg('d.prozent', [['1', '1 % · 60 Min.'], ['2', '2 % · 30 Min.']])}`
+          ${tkOptisal(s) ? tkOptisalDoseHtml()
             : tkPercentQuick('d')}
           ${tkUnitField('d.fuell','d.fuellUnit','Fertige Lösung je Befüllung','z. B. 3')}
           <p class="tk-hint">Nur zur Kostenrechnung. Steht die Konzentration nicht in Vol.-% fest, verwende stattdessen die tatsächliche Konzentratmenge in ml.</p>`}` : ''}
