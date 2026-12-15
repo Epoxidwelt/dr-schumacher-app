@@ -194,6 +194,7 @@ function tkEditableColumns() {
   const keep=x=>!x.vertraulich || x.freigabe;
   const rtu=(x,model,missing=[])=>{
     if(!keep(x)) return;
+    if(model.preis===null && !missing.some(([r])=>r===6))missing=[...missing,[6,false]];
     out.push({name:tkSkuName(x,'Gebrauchsfertige Tücher'), type:'Vorgetränkt', dimensions:tkWipeDimensions(x), count:model.stueck, price:model.preis,
       discard:model.verworfen, total:model.preis, unit:model.proTuch, usable:model.proNutzbar, missing});
   };
@@ -205,6 +206,11 @@ function tkEditableColumns() {
     let type = x.fluidTyp==='kosten' ? 'Kosten je Befüllung' : x.fluidTyp==='rtu' ? 'Vormischung'
       : x.konzWeg==='ml' ? 'Konzentrat in ml' : 'Konzentrat in %';
     if (!x.fluidTyp) type='Konzentrat in ml';
+    const priceFields=[[6,model.preis,false]];
+    if(x.spenderInkl==='nein')priceFields.push([7,model.spender,true]);
+    if(x.fluidTyp==='kosten')priceFields.push([13,v.money('fDirekt',true),true]);
+    else if(x.fluidTyp)priceFields.push([8,v.money('fPreis'),false]);
+    missing=[...missing,...priceFields.filter(([row,val])=>val===null&&!missing.some(([r])=>r===row)).map(([row,_,zero])=>[row,zero])];
     const packageMl=vol('fInhalt','fInhaltUnit');
     const volumes=tkProductVolumes(x), volumeLabel=volumes.find(v=>v[0]===(x.volume||x.fluidSize))?.[1] || '';
     out.push({name, type, dimensions:tkWipeDimensions(x), count:model.stueck, price:model.preis, dispenser:model.spender,
@@ -283,6 +289,10 @@ const tkMoneyInputKeys = new Set(['preis','spenderPreis','fPreis','fDirekt']);
 function tkIsPriceCell(value) {
   return typeof value === 'string' && /^\d+(?:\.\d{3})*(?:,\d+)?\s*(?:€|ct)(?:\s+je Befüllung)?$/.test(value);
 }
+const tkPendingPrice='Bitte Preis nachtragen';
+function tkKeepUnit(value) { return value.replace(/(\d) (L|ml|€)(?=\s|$)/g,'$1\u00a0$2'); }
+
+function tkIsPendingPrice(value) { return typeof value==='string' && value.includes(tkPendingPrice); }
 function tkIsUnitPrice(label,value) { return label==='Netto pro Tuch' && tkIsPriceCell(value); }
 function tkPreviewHtml(m) {
   const logo = '<img src="public/assets/dr-schumacher-logo.png" alt="Dr. Schumacher" width="138">';
@@ -296,7 +306,7 @@ function tkPreviewHtml(m) {
         ${sec.rows ? `<div class="tk-export-scroll" ${sec.cols ? 'tabindex="0" role="region" aria-label="Vergleichstabelle"' : ''}>
           <table class="tk-export-table${cls}">${cols}
             ${sec.cols ? `<thead><tr>${sec.cols.map(c=>'<th scope="col" style="white-space:pre-line">'+escapeHtml(c)+'</th>').join('')}</tr></thead>` : ''}
-            <tbody>${sec.rows.map(([label,...values])=>`<tr><th scope="row">${escapeHtml(label)}</th>${values.map(v=>`<td class="${tkIsUnitPrice(label,v) ? 'tk-export-price' : tkIsPriceCell(v) ? 'tk-export-amount' : ''}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody>
+            <tbody>${sec.rows.map(([label,...values])=>`<tr><th scope="row">${escapeHtml(label)}</th>${values.map(v=>`<td class="${tkIsUnitPrice(label,v) ? 'tk-export-price' : tkIsPriceCell(v) ? 'tk-export-amount' : ''}"${v.includes('\n') ? ' style="white-space:pre-line"' : ''}>${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody>
           </table>
         </div>` : ''}
         ${sec.list ? `<ul>${sec.list.map(x=>'<li>'+escapeHtml(x)+'</li>').join('')}</ul>` : ''}`;
@@ -330,15 +340,38 @@ async function tkDownloadPdf() {
   }
   y=Math.max(y+6,dateY+6);
   const pdfSections=m.checklist ? [...m.sections,m.checklist] : m.sections;
+  const writeNotes=(sec)=>{
+    y+=5;
+    doc.setFont('helvetica','normal');doc.setFontSize(10.5);doc.setTextColor(...blue);
+    doc.text(sec.title,mx,y);y+=5;
+    doc.setFontSize(8.5);doc.setTextColor(...muted);
+    for(const text of sec.list) {
+      const wrapped=doc.splitTextToSize(text,width-3);
+      doc.text(wrapped,mx,y,{lineHeightFactor:1.16});
+      y+=wrapped.length*3.48+0.8;
+    }
+  };
+  let deferredNotes=null;
   for (const sec of pdfSections) {
+    if(sec.list) {
+      doc.setFont('helvetica','normal');doc.setFontSize(8.5);
+      const required=10+sec.list.reduce((sum,text)=>sum+doc.splitTextToSize(text,width-3).length*3.48+0.8,0);
+      if(y+required>ph-9) {
+        if(m.checklist) {deferredNotes=sec;continue;}
+        doc.addPage(); y=12;
+      }
+      writeNotes(sec);
+      continue;
+    }
     if(sec.checklist && doc.getNumberOfPages()===1) { doc.addPage(); y=15; }
     else if (y>ph-(sec.list ? 22 : 25)) { doc.addPage(); y=15; }
     doc.setFont('helvetica','normal'); doc.setFontSize(10.5); doc.setTextColor(...blue);
     doc.text(sec.title,mx,y); y+=2;
     const cols={};
     if (sec.cols) {
-      cols[0]={cellWidth:width*.20};
-      for (let j=1;j<sec.cols.length;j++) cols[j]={cellWidth:width*.80/(sec.cols.length-1)};
+      const labelShare=sec.cols.length>=5?.18:.20;
+      cols[0]={cellWidth:width*labelShare};
+      for (let j=1;j<sec.cols.length;j++) cols[j]={cellWidth:width*(1-labelShare)/(sec.cols.length-1)};
     } else if (sec.rows) { cols[0]={cellWidth:width*.38}; cols[1]={cellWidth:width*.62}; }
     else { cols[0]={cellWidth:8}; cols[1]={cellWidth:width-8}; }
     const body=sec.rows || sec.list.map(x=>['•',x]);
@@ -357,6 +390,9 @@ async function tkDownloadPdf() {
           if(sec.rows && ['Flüssigkeit · Gebinde/Preis','Trockenrolle / Set · Preis'].includes(e.row.raw[0]) && e.cell.raw) {
             e.cell.styles.fillColor=[234,242,248];
             if(e.column.index===0) e.cell.styles.fontStyle='bold';
+          }
+          if(e.column.index>0 && tkIsPendingPrice(e.cell.raw)) {
+            e.cell.styles.fontStyle='bold';e.cell.styles.textColor=[153,27,27];e.cell.styles.fillColor=[254,226,226];
           }
           if(e.column.index>0 && tkIsPriceCell(e.cell.raw)) {
             e.cell.styles.halign='right';
@@ -388,9 +424,11 @@ async function tkDownloadPdf() {
       y+=7;
     }
   }
+  if(deferredNotes)writeNotes(deferredNotes);
   const pages=doc.getNumberOfPages();
   for(let i=1;i<=pages;i++){
     doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...muted);
+    if(i===1 && deferredNotes)doc.text('Alle Preise zzgl. MwSt.',mx,ph-5);
     doc.text('Seite '+i+' von '+pages,pw-mx,ph-5,{align:'right'});
   }
   doc.save(tkFilename());
@@ -497,7 +535,8 @@ function tkWriteBrandedWorkbook(XLSX,book,filename,rowStyles,scenario,editable) 
     add(f,'fgColor',{rgb:color});add(f,'bgColor',{indexed:64});count(fills);return i;
   };
   const normal=font(11,colors.blue), price=font(11,colors.blue,true), heading=font(11,colors.white), title=font(15,colors.blue);
-  const filled={body:0,band:fill(colors.soft),price:fill(colors.pale),input:fill('FFE7F2FA'),head:fill(colors.blue),title:fill(colors.pale)};
+  const pendingFont=font(11,'FF991B1B',true);
+  const filled={body:0,pending:fill('FFFEE2E2'),band:fill(colors.soft),price:fill(colors.pale),input:fill('FFE7F2FA'),head:fill(colors.blue),title:fill(colors.pale)};
   const ensureDxfs=()=>{
     let dxfs=sd.getElementsByTagName('dxfs')[0];
     if(!dxfs) {
@@ -543,7 +582,7 @@ function tkWriteBrandedWorkbook(XLSX,book,filename,rowStyles,scenario,editable) 
     const key=base+':'+role+':'+(volumeFormat||''); if(map.has(key)) return map.get(key);
     const idx=xfs.children.length, x=(original[base] || original[0]).cloneNode(true);
     if(volumeFormat) {x.setAttribute('numFmtId',mlFormatId(volumeFormat));x.setAttribute('applyNumberFormat','1');}
-    x.setAttribute('fontId',String(role==='price' ? price : role==='head' ? heading : role==='title' ? title : normal));
+    x.setAttribute('fontId',String(role==='pending' ? pendingFont : role==='price' ? price : role==='head' ? heading : role==='title' ? title : normal));
     x.setAttribute('fillId',String(filled[role]));x.setAttribute('applyFont','1');x.setAttribute('applyFill','1');x.setAttribute('applyAlignment','1');
     const old=x.getElementsByTagName('alignment')[0];if(old)old.remove();
     add(x,'alignment',{vertical:'top',horizontal:role==='price'?'right':'left',wrapText:'1'});
@@ -565,7 +604,7 @@ function tkWriteBrandedWorkbook(XLSX,book,filename,rowStyles,scenario,editable) 
       const editing=book.SheetNames[i]==='Werte ändern';
       const sourceCol=editable[XLSX.utils.decode_cell(ref).c-1];
       const isInput=sourceCol && ((n>=5&&n<=14&&(n!==9||!tkEditableUsesPreset(sourceCol)))||(n===21&&tkEditableUsesPreset(sourceCol)));
-      const role=i===0 ? (rowStyles.prices.has(ref) ? 'price' : rowStyles.head.has(n) ? 'head' : n===1 ? 'title' : n%2===0 ? 'band' : 'body')
+      const role=i===0 ? (tkIsPendingPrice(source?.v) ? 'pending' : rowStyles.prices.has(ref) ? 'price' : rowStyles.head.has(n) ? 'head' : n===1 ? 'title' : n%2===0 ? 'band' : 'body')
         : editing ? (n===1?'title':n===3?'head': isInput?'input': !ref.startsWith('A')&&n===19?'price':n%2===0?'band':'body')
         : (ref==='B13' ? 'price' : ref==='B3'?'input': n===1 ? 'title' : /^[D-G]2$/.test(ref) ? 'head' : n%2===0 ? 'band' : 'body');
       cell.setAttribute('s',String(style(Number(cell.getAttribute('s')||'0'),role,volumeFormat)));
@@ -638,7 +677,7 @@ function tkXlsxValue(label, value) {
   return Number.isFinite(n) ? {t:'n', v:n, z} : value;
 }
 async function tkDownloadExcel(button) {
-  // Nur freigegebene Daten; ein unbepreister Wettbewerber erscheint ausschließlich im Rechenblatt.
+  // Nur freigegebene Daten; fehlende Eingaben bleiben numerisch bearbeitbar.
   const model = tkReportModel({includeInstitution:false,forExcel:true});
   const scenario = tkExcelScenario();
   const editable = tkEditableColumns();
@@ -648,7 +687,7 @@ async function tkDownloadExcel(button) {
     const columns = Math.max(2,...model.sections.map(sec=>sec.cols?.length||2));
     const blank=()=>Array(columns-1).fill(' ');
     const rows = [[model.title,...blank()]];
-    if (editable.some(c=>c.missing?.length)) rows.push(['Fehlende Wettbewerberpreise im Blatt „Werte ändern“ in den roten Feldern ergänzen.',...blank()]);
+    if (editable.some(c=>c.missing?.length)) rows.push([tkPendingPrice+': Rote Preisfelder im Blatt „Werte ändern“ ausfüllen.',...blank()]);
     const head=new Set(), prices=new Set();
     const row=(entry,isHead=false)=>{
       rows.push(entry);
@@ -1020,7 +1059,7 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
     const x=tkDryInput(t.d);
     entry(x,tkCalcD(),x.titel||'Trockentuch-System','Selbst getränkt',tkLiquidUse(x),true);
   }
-  if(!t.c.exportAus && (forExcel ? tkCompExportReady(t) : tkCompPdfEligible(t))) {
+  if(!t.c.exportAus && (forExcel ? (tkCompExportReady(t)||Boolean(tkCompExcelPlan(t))) : tkCompPdfEligible(t))) {
     const x=tkCompEffective(t.c), dry=x.typ==='trocken';
     const report={...x,fluidName:dry?'Wettbewerbskonzentrat':'',
       rollLabel:dry && x.rollSource==='own' ? tkSetProdukte().find(p=>p.id===x.ownSetId)?.name : 'Trockenrolle / Set (Wettbewerb)'};
@@ -1029,10 +1068,9 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
       tkUnknownUse,dry);
   }
   const val=(value,format)=>value===null||value===undefined?'–':format(value);
-  const pending='Bitte Preis nachtragen';
   let pricesMissing=false;
   const priceCell=(value,format=tkMoney)=>{
-    if(!forExcel && value==null){pricesMissing=true;return pending;}
+    if(value==null){pricesMissing=true;return tkPendingPrice;}
     return val(value,format);
   };
   const date=new Date().toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
@@ -1050,23 +1088,25 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
           const volume=tkValidators(c.x,{}).pos('fInhalt');
           return tkExcelLitres(volume===null?null:volume*(c.x.fInhaltUnit==='l'?1:.001));
         }),
-        row('Nettopreis Flüssigkeitsgebinde',c=>c.dry&&c.x.fluidTyp!=='kosten'?val(tkValidators(c.x,{}).money('fPreis'),tkMoney):'–')
+        row('Nettopreis Flüssigkeitsgebinde',c=>c.dry&&c.x.fluidTyp&&c.x.fluidTyp!=='kosten'?priceCell(tkValidators(c.x,{}).money('fPreis')):'–'),
+        ...(cols.some(c=>c.dry&&c.x.fluidTyp==='kosten')?[row('Flüssigkeit · Preis je Befüllung',c=>c.dry&&c.x.fluidTyp==='kosten'?priceCell(tkValidators(c.x,{}).money('fDirekt',true),tkMoney4):'–')]:[])
       ] : [row('Flüssigkeit · Gebinde/Preis',c=>{
         if(!c.dry)return '';
         const v=tkValidators(c.x,{}), size=v.pos('fInhalt'), price=v.money('fPreis');
         const parts=[short(c.x.fluidName,80)];
+        let cost='';
         if(c.x.fluidTyp==='kosten') {
-          parts.push(priceCell(v.money('fDirekt',true),tkMoney4)+' je Befüllung');
+          cost=priceCell(v.money('fDirekt',true),tkMoney4)+' je Befüllung';
         } else if(c.x.fluidTyp || c.x.fluidName) {
           if(size!==null) parts.push(tkNumFmt(size)+' '+(c.x.fInhaltUnit==='l'?'L':'ml'));
-          parts.push(priceCell(price));
+          cost=priceCell(price);
         }
-        return parts.filter(Boolean).join(' · ')||'–';
+        return tkKeepUnit([parts.filter(Boolean).join(' · '),cost].filter(Boolean).join('\n'))||'–';
       })]),
       row(forExcel?'Trockenrolle / Set':'Trockenrolle / Set · Preis',c=>{
         if(!c.dry)return '';
         const roll=short(c.x.rollLabel||c.x.titel,80)||'Trockenrolle / Set';
-        return forExcel?roll:[roll,priceCell(c.m.preis)].join(' · ');
+        return forExcel?roll:tkKeepUnit([roll,priceCell(c.m.preis)].join('\n'));
       }),
       row('Konzentration (Kalkulation)',c=>{
         if(!c.dry||c.x.fluidTyp!=='konzentrat')return '–';
