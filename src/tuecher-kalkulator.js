@@ -180,10 +180,11 @@ const tkMarketWipeDimensions = {
   'bb-meliseptol-wipes-sensitive':{60:'15,2 × 20 cm'}
 };
 function tkCatalogueDimensions(x) {
-  const market=!!(x.productId && !x.ownSetId && !x.produktId && !x.setId);
+  const ownViaManufacturer=x.typ==='trocken' && x.companyId===tkSchumacherRollCompany.id;
+  const market=!!(x.productId && !x.ownSetId && !x.produktId && !x.setId && !ownViaManufacturer);
   const items=market?tkMarketWipeDimensions:tkOwnWipeDimensions;
   const item=items[x.produktId||x.setId||x.ownSetId||x.productId];
-  const variant=market?x.pack:tkSizeTuecher(x.size||x.setSize||x.ownSetSize);
+  const variant=market?x.pack:tkSizeTuecher(x.size||x.setSize||x.ownSetSize||(ownViaManufacturer?x.pack:''));
   return typeof item==='string'?item:item?.[variant]||'';
 }
 function tkWipeDimensions(x) {
@@ -690,7 +691,12 @@ function tkVertraulichHtml(side) {
 // https://www.schuelke.com/de-de/produkte/911121/schuelke-wipes/
 // https://www.bbraun.de/content/dam/catalog/bbraun/bbraunProductCatalog/S/AEM2015/de-de/b331/flyer-wipes-basicbag.pdf
 // https://en-de.ecolab.com/-/media/Ecolab/Ecolab-Home/Documents/DocumentLibrary/Brochures/HC/DE-Healthcare/Produktdatenblaetter/flaechendesinfektion/Incidin_Premium_Wipes_HygPack_11-2017-pdf.pdf
+const tkSchumacherRollCompany={id:'dr-schumacher',name:'Dr. Schumacher'};
 const tkDryCatalog = [
+  ...tkSetProdukte().flatMap(p=>{
+    const sizes=(p.sizes||[]).filter(tkSizeTuecher);
+    return sizes.length ? [{key:p.id,company:tkSchumacherRollCompany.id,name:p.name,sizes}] : [];
+  }),
   {key:'bode-x-wipes-40', company:'bode', name:'BODE X-Wipes Vliesrolle (40 Tücher)', count:'40'},
   {key:'bode-x-wipes-basic-90', company:'bode', name:'BODE X-Wipes basic Vliesrolle (90 Tücher)', count:'90'},
   {key:'schuelke-wipes-111', company:'schuelke', name:'schülke wipes Vliestuchrolle (111 Tücher)', count:'111'},
@@ -719,7 +725,13 @@ const tkCompetitorPacks = {
   'eco-incidin-oxywipe-s':[['100','Flowpack · 100 Tücher']],
   'ecolab-incidin-hygpack':[['99','HygPack · 99 Tücher']]
 };
-function tkCompPacks(c) { return tkCompetitorPacks[c.productId] || []; }
+function tkCompPacks(c) {
+  const internal=c.typ==='trocken' && c.companyId===tkSchumacherRollCompany.id ? tkDryCatalog.find(p=>p.key===c.productId) : null;
+  return internal ? internal.sizes.map(size=>[size,size]) : tkCompetitorPacks[c.productId] || [];
+}
+function tkCompPackCount(c,pack) {
+  return c.typ==='trocken' && c.companyId===tkSchumacherRollCompany.id ? tkSizeTuecher(pack) : pack;
+}
 function tkCompCostOnly(key) { return ['eco-incidin-active','sch-perform','bode-dismozon-plus','sch-terralin-paa'].includes(key); }
 function tkCompTitle(c) {
   return c.titel.trim() || (c.typ === 'trocken' ? c.fluidName.trim() : '');
@@ -742,7 +754,7 @@ function tkCompetitionProducts(part, type, fluidType='') {
     : /Desinfektionstücher/i.test(p.kind)))
     .sort((a,b) => (order.get(a.key) ?? 999)-(order.get(b.key) ?? 999) || a.name.localeCompare(b.name, 'de'));
 }
-function tkCompetitionCompany(id) { return COMPETITOR_COMPANIES.find(c => c.id === id)?.name || ''; }
+function tkCompetitionCompany(id) { return id===tkSchumacherRollCompany.id ? tkSchumacherRollCompany.name : COMPETITOR_COMPANIES.find(c => c.id === id)?.name || ''; }
 function tkCompetitionSelect(part, c) {
   const isFluid = part === 'fluid';
   const companyId = isFluid ? c.fluidCompany : c.companyId;
@@ -794,7 +806,7 @@ function tkCompetitionSelectUpdate(part, field, value) {
   } else {
     c.titel = item?.name || '';
     c.wipeDimensions='';
-    const packs = tkCompPacks(c); c.pack = packs.length===1 ? packs[0][0] : ''; c.stueck = c.pack || item?.count || ''; c.preis = ''; c.verworfen = '';
+    const packs = tkCompPacks(c); c.pack = packs.length===1 ? packs[0][0] : ''; c.stueck = tkCompPackCount(c,c.pack) || item?.count || ''; c.preis = ''; c.verworfen = '';
     c.spenderInkl = 'ja'; c.spenderPreis = '';
   }
 }
@@ -926,7 +938,7 @@ function tkCompCopyPrice(t=state.tk) {
 const tkManualRoll='__manual__';
 function tkCompMarketRollFields(c) {
   const firms=new Set(tkDryCatalog.map(p=>p.company));
-  const companies=COMPETITOR_COMPANIES.filter(x=>firms.has(x.id)).map(x=>[x.id,x.name]);
+  const companies=[tkSchumacherRollCompany,...COMPETITOR_COMPANIES].filter(x=>firms.has(x.id)).map(x=>[x.id,x.name]);
   const products=tkDryCatalog.filter(p=>p.company===c.companyId).map(p=>[p.key,p.name]);
   const manual=[tkManualRoll,'Individuell eingeben'];
   return `<div class="tk-row">
@@ -1473,7 +1485,7 @@ function tuecherBind() {
   });
   $('[data-tk-competitor-pack]')?.addEventListener('change', e => {
     const c=state.tk.c, value=e.target.value;
-    c.wipeDimensions=''; c.pack=value; c.stueck=value; c.preis=''; c.freigabe=false; tkSave(); keep();
+    c.wipeDimensions=''; c.pack=value; c.stueck=tkCompPackCount(c,value); c.preis=''; c.freigabe=false; tkSave(); keep();
   });
   document.querySelectorAll('[data-tk-competitor-company]').forEach(el => el.addEventListener('change', () => {
     tkCompetitionSelectUpdate(el.dataset.tkCompetitorCompany, 'company', el.value); tkSave(); keep();
