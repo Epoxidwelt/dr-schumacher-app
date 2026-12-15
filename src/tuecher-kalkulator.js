@@ -402,7 +402,7 @@ async function tkDownloadPdf() {
           if(e.row.index%2===0 && sec.rows) e.cell.styles.fillColor=[247,250,252];
           if(e.column.index===0 && sec.rows) e.cell.styles.textColor=muted;
           if(sec.rows && ['System','Einwirkzeit zum Wirkspektrum'].includes(e.row.raw[0]) && e.cell.raw!=='–') e.cell.styles.fontStyle='bold';
-          if(sec.rows && ['Flüssigkeit · Gebinde/Preis','Trockenrolle / Set · Preis'].includes(e.row.raw[0]) && e.cell.raw) {
+          if(sec.rows && ['Flüssigkeit · Gebinde/Preis','Trockenrolle / Set · Preis','Nettopreis gebrauchsfertige Packung'].includes(e.row.raw[0]) && e.cell.raw) {
             e.cell.styles.fillColor=[234,242,248];
             if(e.column.index===0) e.cell.styles.fontStyle='bold';
           }
@@ -1097,6 +1097,7 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
         const roll=short(c.x.rollLabel||c.x.titel,80)||'Trockenrolle / Set';
         return forExcel?roll:tkKeepUnit([roll,priceCell(c.m.preis)].join('\n'));
       }),
+      ...(!forExcel&&cols.some(c=>!c.dry)?[row('Nettopreis gebrauchsfertige Packung',c=>c.dry?'':priceCell(c.m.preis))]:[]),
       row('Konzentration (Kalkulation)',c=>{
         if(!c.dry||c.x.fluidTyp!=='konzentrat')return '–';
         return c.x.konzWeg==='ml'?'Direkt in ml':val(tkConcentration(c.x),v=>tkNumFmt(v)+' %');
@@ -1107,7 +1108,7 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
       row('Einwirkzeit zum Wirkspektrum',c=>c.use.time),
       row('Tuchmaße',c=>tkWipeDimensions(c.x)||'–'),
       row('Tücher je Packung / Set',c=>val(c.m.stueck,String)),
-      row(dry&&!forExcel?'Nettopreis gebrauchsfertige Packung':'Nettopreis Packung / Rolle / Set',c=>dry&&!forExcel&&c.dry?'':priceCell(c.m.preis))
+      ...(!dry||forExcel?[row('Nettopreis Packung / Rolle / Set',c=>priceCell(c.m.preis))]:[])
     );
     if(dry) {
       rows.push(
