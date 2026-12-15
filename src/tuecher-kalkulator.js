@@ -31,7 +31,7 @@ function tkUse(side) {
     return {
       use:'Alkoholfreie Flächendesinfektion für planbare Einsätze auf geeigneten größeren oder alkoholempfindlichen Flächen, z. B. Schrankfronten. Fußböden nur bei passendem Belag und Hygieneplan.',
       spectrum:'Begrenzt viruzid PLUS (EN 14476), bei passender Konzentration und Einwirkzeit',
-      time: d.volBezug === 'ja' && pr === 1 ? '60 Min. bei 1 %' : d.volBezug === 'ja' && pr === 2 ? '30 Min. bei 2 %' : 'Herstellerangaben: 60 Min. bei 1 % oder 30 Min. bei 2 %. Keine Einwirkzeit aus der Eingabe abgeleitet.'
+      time: pr === 1 ? '60 Min. bei 1 %' : pr === 2 ? '30 Min. bei 2 %' : 'Herstellerangaben: 60 Min. bei 1 % oder 30 Min. bei 2 %. Keine Einwirkzeit aus der Eingabe abgeleitet.'
     };
   }
   return { use:cli, spectrum:'Nicht hinterlegt', time:'Nicht hinterlegt' };
@@ -82,8 +82,8 @@ function tkVolumeInput(c, candidate) {
   c.volume=match?.[0] || ''; c.fInhalt=match ? String(match[2]) : ''; c.fInhaltUnit='l';
 }
 function tkPercentQuick(side) {
-  return `<p class="tk-label">Konzentration für die Kostenrechnung</p>${tkSeg(side+'.prozent',[['0,5','0,5 %'],['1','1 %'],['1,5','1,5 %'],['2','2 %']])}
-    ${tkField(side+'.prozent','Konzentration bei Bedarf individuell ändern (%)','')}`;
+  return `<p class="tk-label">Konzentration für die Kostenrechnung (Vol.-%)</p>${tkSeg(side+'.prozent',[['0,5','0,5 %'],['1','1 %'],['1,5','1,5 %'],['2','2 %']])}
+    ${tkField(side+'.prozent','Konzentration bei Bedarf individuell ändern (Vol.-%)','')}`;
 }
 
 function tkEditableColumns() {
@@ -100,7 +100,7 @@ function tkEditableColumns() {
     const x=tkDryInput(input), v=tkValidators(x,{});
     const vol=(f,u)=>{const n=v.pos(f);return n===null?null:n*(x[u]==='l'?1000:1);};
     let type = x.fluidTyp==='kosten' ? 'Kosten je Befüllung' : x.fluidTyp==='rtu' ? 'Vormischung'
-      : x.konzWeg==='ml' || x.volBezug!=='ja' ? 'Konzentrat in ml' : 'Konzentrat in %';
+      : x.konzWeg==='ml' ? 'Konzentrat in ml' : 'Konzentrat in %';
     if (!x.fluidTyp) type='Konzentrat in ml';
     const packageMl=vol('fInhalt','fInhaltUnit');
     const volumes=tkProductVolumes(x), volumeLabel=volumes.find(v=>v[0]===(x.volume||x.fluidSize))?.[1] || '';
@@ -123,24 +123,25 @@ function tkMakeEditableSheet(XLSX, cols) {
   const row=(label,f)=>[label,...cols.map((c,i)=>f(c,XLSX.utils.encode_col(i+1)))];
   const val=(c,k)=>c[k]??'';
   const euroFormat='#,##0.00## "€"', cent='0.00 "ct"';
+  const euroIn=(c,k)=>({t:typeof c[k]==='number'?'n':'s',v:c[k]??'',z:euroFormat});
   const r=[
     ['Werte ändern · Materialkosten pro Tuch'],
     ['Hellblaue Felder ändern. Die Ergebnisse darunter werden per Formel neu berechnet.'],
     row('Produkt',c=>c.name),
     row('Rechenart',c=>c.type),
     row('Tücher je Packung / Rolle / Set',c=>val(c,'count')),
-    row('Nettopreis Packung / Rolle / Set (€)',c=>val(c,'price')),
-    row('Zusätzlicher Einwegspender (€)',c=>val(c,'dispenser')),
-    row('Nettopreis Flüssigkeitsgebinde (€)',c=>val(c,'liquidPrice')),
+    row('Nettopreis Packung / Rolle / Set (€)',c=>euroIn(c,'price')),
+    row('Zusätzlicher Einwegspender (€)',c=>euroIn(c,'dispenser')),
+    row('Nettopreis Flüssigkeitsgebinde (€)',c=>euroIn(c,'liquidPrice')),
     row('Inhalt Flüssigkeitsgebinde (Liter)',(c,k)=>{
       if(!c.volumes?.length) return val(c,'volumeL');
       const f=c.volumes.reduceRight((rest,[,label,litres])=>'IF('+k+'21="'+label.replace(/"/g,'""')+'",'+litres+','+rest+')','""');
       return cell(f,c.volumeL,'0.###');
     }),
     row('Fertige Lösung je Befüllung (ml)',c=>val(c,'fill')),
-    row('Konzentration (1 entspricht 1 %)',c=>val(c,'pct')),
+    row('Konzentration in Vol.-% (1 entspricht 1 Vol.-%)',c=>val(c,'pct')),
     row('Konzentrat je Befüllung direkt (ml)',c=>val(c,'mlIn')),
-    row('Flüssigkeitskosten je Befüllung direkt (€)',c=>val(c,'direct')),
+    row('Flüssigkeitskosten je Befüllung direkt (€)',c=>euroIn(c,'direct')),
     row('Verworfene Tücher je Gebinde',c=>val(c,'discard')),
     [],
     row('Berechnete Flüssigkeitsmenge je Befüllung (ml)',(c,k)=>{
@@ -163,6 +164,12 @@ function tkMakeEditableSheet(XLSX, cols) {
   sh['!rows']=r.map((_,i)=>({hpt:i===0?25:i===2?46:20}));
   return sh;
 }
+function tkFormatPriceInput(value) {
+  const x=tkNum(value);
+  return x===null || !Number.isFinite(x) || x<0 ? value
+    : x.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:20})+' €';
+}
+const tkMoneyInputKeys = new Set(['preis','spenderPreis','fPreis','fDirekt']);
 function tkIsPriceCell(value) {
   return typeof value === 'string' && /^\d+(?:\.\d{3})*(?:,\d+)?\s*(?:€|ct)(?:\s+je Befüllung)?$/.test(value);
 }
@@ -240,12 +247,22 @@ async function tkDownloadPdf() {
   }
   doc.save(tkFilename());
 }
-function tkFixedFill(d) {
-  return d.setId === 'one-system-plus' && tkOptisal(d);
+function tkSetFill(d) {
+  // Dr. Schumacher: ONE SYSTEM BASIC PIF 100075 and ONE SYSTEM PLUS PIF 100077.
+  if (d.setId === 'one-system-basic') return d.fluidId === 'ultrasol-oxy' ? '2' : '2,5';
+  if (d.setId === 'one-system-plus') return '3';
+  return '';
 }
+function tkFixedFill(d) { return Boolean(tkSetFill(d)) && tkOptisal(d); }
 function tkDryInput(s) {
-  return tkFixedFill(s) ? {...s, fuell:'3', fuellUnit:'l', volBezug:'ja',
-    prozent:s.konzWeg === 'ml' ? '' : s.prozent, konzWeg:'prozent'} : s;
+  const x={...s}, fill=tkSetFill(s);
+  if(fill) {
+    if(!x.spenderInkl) x.spenderInkl='ja';
+    if(!x.stueck) x.stueck=tkSizeTuecher(x.setSize) || (x.setId==='one-system-basic' ? '120' : '100');
+    if(!x.fuell || tkFixedFill(x)) { x.fuell=fill; x.fuellUnit='l'; }
+  }
+  if(tkFixedFill(x)) { if(x.konzWeg==='ml') x.prozent=''; x.konzWeg='prozent'; }
+  return x;
 }
 function tkExcelScenario() {
   const t = state.tk, d = t.d;
@@ -255,21 +272,22 @@ function tkExcelScenario() {
   const p = v.money('fPreis'), n = v.pos('fInhalt');
   if (model.preis === null || model.spender === null || model.stueck === null || p === null || n === null) return null;
   const pr = tkNum(tkDryInput(d).prozent);
-  return { set:model.preis + model.spender, count:model.stueck, price:p, volume:n * (d.fInhaltUnit === 'l' ? 1000 : 1),
+  return { title:(d.setId === 'one-system-basic' ? 'ONE SYSTEM BASIC' : 'ONE SYSTEM PLUS')+' mit OPTISAL PLUS', fill:tkNum(tkSetFill(d))*1000,
+    set:model.preis + model.spender, count:model.stueck, price:p, volume:n * (d.fInhaltUnit === 'l' ? 1000 : 1),
     selected:[1,2].includes(pr) ? pr : null };
 }
 function tkExcelScenarioSheet(XLSX, calc) {
-  const pct = calc.selected, ml = pct === null ? '' : 30 * pct;
+  const pct = calc.selected, ml = pct === null ? '' : calc.fill * pct / 100;
   const fluid = ml === '' ? '' : ml * calc.price / calc.volume;
   const amount = fluid === '' ? '' : calc.set + fluid;
   const cell = (f, v, z) => ({t:typeof v === 'number' ? 'n' : 's',f,v,z});
   const valid = 'OR(B3="1 %",B3="2 %")';
   const sheet = XLSX.utils.aoa_to_sheet([
-    ['ONE SYSTEM PLUS mit OPTISAL PLUS'],
+    [calc.title],
     ['Begrenzt viruzid PLUS · Kostenrechnung, keine Anwendungsempfehlung.'],
     ['Konzentration auswählen',pct === null ? '' : pct + ' %'],
     ['Einwirkzeit (Minuten)',cell('IF(B3="1 %",60,IF(B3="2 %",30,""))',pct === null ? '' : pct === 1 ? 60 : 30,'0')],
-    ['Fertige Lösung je Befüllung (ml)',3000],
+    ['Fertige Lösung je Befüllung (ml)',calc.fill],
     ['Konzentrat je Befüllung (ml)',cell('IF(B3="1 %",B5/100,IF(B3="2 %",B5/50,""))',ml,'0.##')],
     ['Nettopreis Konzentratgebinde (€)',calc.price],
     ['Inhalt Konzentratgebinde (ml)',calc.volume],
@@ -278,7 +296,7 @@ function tkExcelScenarioSheet(XLSX, calc) {
     ['Nettomaterialkosten je Befüllung (€)',cell('IF('+valid+',B9+B10,"")',amount,'0.00##')],
     ['Tücher je Rolle / Set (nominal)',calc.count],
     ['Netto pro Tuch (ct, ohne Verwurf)',cell('IF('+valid+',B11/B12*100,"")',amount === '' ? '' : amount/calc.count*100,'0.00')],
-    ['Wasseranteil rechnerisch (ml)',cell('IF('+valid+',B5-B6,"")',ml === '' ? '' : 3000-ml,'0.##')],
+    ['Wasseranteil rechnerisch (ml)',cell('IF('+valid+',B5-B6,"")',ml === '' ? '' : calc.fill-ml,'0.##')],
     [],
     ['Dieses Blatt rechnet neu. Die Kalkulation im ersten Blatt bleibt der ursprüngliche Export.'],
     ['Nur Materialkosten, ohne Personalaufwand. Es gelten Produktinformation und Hygieneplan.']
@@ -636,7 +654,7 @@ function tkCompactManual(title, x, m, fixed) {
     const fluid=m.fluid === null ? '–' : tkMoney4(m.fluid);
     rows.push(['Nettomaterialkosten je Befüllung',m.befuellung === null ? '–' : tkMoney4(m.befuellung)]);
     rows.push(['Rechenweg je Befüllung',basis+(m.spender > 0 ? ' + '+tkMoney(m.spender)+' Spender' : '')+' + '+fluid+' Flüssigkeit']);
-    if (x.fluidName) rows.push(['Flüssigkeit', x.fluidName + (fixed && m.mlKonz !== null ? ' · '+tkNumFmt(m.mlKonz)+' ml Konzentrat / 3 L Lösung' : '')]);
+    if (x.fluidName) rows.push(['Flüssigkeit', x.fluidName + (fixed && m.mlKonz !== null ? ' · '+tkNumFmt(m.mlKonz)+' ml Konzentrat / '+tkSetFill(x)+' L Lösung' : '')]);
     if (fixed) rows.push(['Begrenzt viruzid PLUS',tkUse('d').time]);
   } else rows.push(['Nettopreis Packung',m.preis === null ? '–' : tkMoney(m.preis)]);
   rows.push(['Netto pro Tuch',m.proTuch === null ? '–' : tkCents(m.proTuch)]);
@@ -682,12 +700,11 @@ function tkCompetitionCard() {
           ${c.volume ? '' : tkUnitField('c.fInhalt','c.fInhaltUnit','Inhalt des Konzentratgebindes','')}
         ` : ''}
         ${c.fluidTyp === 'konzentrat' ? `
-          <p class="tk-label">Wie ist die Menge bekannt?</p>${tkSeg('c.konzWeg', [['prozent','Füllmenge und %'], ['ml','ml Konzentrat direkt']])}
+          <p class="tk-label">Konzentratmenge berechnen</p>${tkSeg('c.konzWeg', [['prozent','Über Konzentration (%)'], ['ml','Konzentrat in ml direkt']])}
           ${c.konzWeg === 'ml' ? tkField('c.konzMl','ml Konzentrat je Befüllung','') : `
-            ${tkUnitField('c.fuell','c.fuellUnit','Füllmenge der fertigen Lösung','')}
             ${tkPercentQuick('c')}
-            <p class="tk-label">Prozentangabe volumenbezogen (ml je 100 ml)?</p>${tkSeg('c.volBezug', [['ja','Ja'], ['nein','Nein / unklar']])}
-            <p class="tk-hint">Nur zur Kostenberechnung. Bei „Nein / unklar“ die tatsächlich verwendeten ml Konzentrat eingeben.</p>`}
+            ${tkUnitField('c.fuell','c.fuellUnit','Fertige Lösung je Befüllung','')}
+            <p class="tk-hint">Nur zur Kostenrechnung. Steht die Konzentration nicht in Vol.-% fest, verwende stattdessen die tatsächliche Konzentratmenge in ml.</p>`}
         ` : ''}
       ` : ''}
       ${t.verwurf ? tkField('c.verworfen','Verworfene Tücher je Gebinde','') : ''}
@@ -716,7 +733,7 @@ function tkCompetitionReport(c, m) {
 }
 function tkDefault() {
   return {
-    klinik:'', name:'', absender: state.repName || '', beispiel:false, vergleich:false, verwurf:false, wettbewerb:false, c:tkCompetitionDefault(), rtu1:tkExtraDefault(), rtu2:tkExtraDefault(),
+    volumeInput:true, klinik:'', name:'', absender: state.repName || '', beispiel:false, vergleich:false, verwurf:false, wettbewerb:false, c:tkCompetitionDefault(), rtu1:tkExtraDefault(), rtu2:tkExtraDefault(),
     w: { produktId:'descosept-sensitive-wipes', size:'100 Tücher', titel:'DESCOSEPT SENSITIVE WIPES', stueck:'100', preis:'', verworfen:'', vertraulich:false, freigabe:false, wechseln:false },
     d: { setId:'one-system-plus', setSize:'100 Tücher', titel:'ONE SYSTEM PLUS', stueck:'100', preis:'', spenderInkl:'ja', spenderPreis:'', fluidId:'optisal-plus', fluidName:'OPTISAL® PLUS', fluidTyp:'konzentrat', fluidSize:'5 L',
          fPreis:'', fInhalt:'5', fInhaltUnit:'l', fuell:'3', fuellUnit:'l', konzWeg:'prozent', prozent:'', volBezug:'ja', konzMl:'',
@@ -724,8 +741,17 @@ function tkDefault() {
   };
 }
 function tkLoad() {
-  try { const r = sessionStorage.getItem('tkCalc3'); const d = tkDefault(); if (r) { const o = JSON.parse(r); state.tk = {...d, ...o, c:{...d.c, ...o.c}, rtu1:{...d.rtu1,...o.rtu1}, rtu2:{...d.rtu2,...o.rtu2}, w:{...d.w, ...o.w}, d:{...d.d, ...o.d, fluidSize:o.d?.fluidSize || '', setSize:o.d?.setSize || ''}}; } else state.tk = d; }
+  let migrate = false;
+  try { const r = sessionStorage.getItem('tkCalc3'); const d = tkDefault(); if (r) { const o = JSON.parse(r); migrate=o.volumeInput!==true; state.tk = {...d, ...o, c:{...d.c, ...o.c}, rtu1:{...d.rtu1,...o.rtu1}, rtu2:{...d.rtu2,...o.rtu2}, w:{...d.w, ...o.w}, d:{...d.d, ...o.d, fluidSize:o.d?.fluidSize || '', setSize:o.d?.setSize || ''}}; } else state.tk = d; }
   catch (e) { state.tk = tkDefault(); }
+  for (const x of [state.tk.d,state.tk.c]) {
+    if (migrate && !tkFixedFill(x) && x.fluidTyp==='konzentrat' && x.konzWeg==='prozent' && (x.volBezug==='nein' || x.volBezug==='' && x.prozent)) {
+      x.konzWeg='ml'; x.konzMl=''; x.freigabe=false;
+    }
+    delete x.volBezug;
+  }
+  state.tk.volumeInput=true;
+  if(migrate) tkSave();
 }
 function tkCalcD(input = state.tk.d) {
   const s = tkDryInput(input);
@@ -758,8 +784,7 @@ function tkCalcD(input = state.tk.d) {
         }
         if (fuellMl === null && !err.fuell) open.push('Füllmenge der fertigen Lösung');
         if (pr === null && !err.prozent) open.push('Konzentration (%) für dieses System');
-        if (s.volBezug !== 'ja') open.push(s.volBezug === 'nein' ? 'Prozentangabe nicht volumenbezogen – bitte ml Konzentrat direkt eingeben' : 'Ist die Prozentangabe volumenbezogen (ml je 100 ml)?');
-        if (fuellMl !== null && pr !== null && !err.prozent && s.volBezug === 'ja') {
+        if (fuellMl !== null && pr !== null && !err.prozent) {
           usedMl = fuellMl * pr / 100;
           steps.push(`Konzentrat: ${tkNumFmt(fuellMl)} ml fertige Lösung × ${tkNumFmt(pr)} % ÷ 100 = ${tkNumFmt(usedMl)} ml`);
         }
@@ -803,7 +828,7 @@ function tkReportModel() {
     const s = t.d; const r = [['Rolle / Set', s.titel.trim() || 'nicht angegeben'], ['Tücher je Rolle/Set', d.stueck !== null ? String(d.stueck) : 'unbekannt'], ['Nettopreis Rolle/Set', d.preis !== null ? tkMoney(d.preis) : 'nicht angegeben']];
     r.push(['Einwegspender', s.spenderInkl === 'ja' ? 'im Preis enthalten' : s.spenderInkl === 'nein' ? (d.spender !== null ? tkMoney(d.spender) + ' zusätzlich' : 'Preis nicht angegeben') : 'nicht angegeben']);
     r.push(['Flüssigkeit', [s.fluidName.trim() || 'nicht angegeben', s.fluidTyp === 'konzentrat' ? '(Konzentrat)' : s.fluidTyp === 'rtu' ? '(gebrauchsfertig)' : ''].filter(Boolean).join(' ')]);
-    if (tkFixedFill(s) && d.mlKonz !== null) r.push(['Fertige Lösung je Befüllung', '3,0 L']);
+    if (tkFixedFill(s) && d.mlKonz !== null) r.push(['Fertige Lösung je Befüllung', tkSetFill(s)+' L']);
     if (d.mlKonz !== null) r.push([s.fluidTyp === 'konzentrat' ? 'Konzentrat je Befüllung' : 'Flüssigkeit je Befüllung', tkNumFmt(d.mlKonz) + ' ml']);
     r.push(['Flüssigkeitskosten je Befüllung', d.fluid !== null ? tkMoney4(d.fluid) : 'nicht berechenbar']);
     r.push(['Kosten je Befüllung', d.befuellung !== null ? tkMoney4(d.befuellung) : 'nicht berechenbar']);
@@ -854,6 +879,8 @@ function tuecherScreen() {
     state.tk.d.konzWeg = 'prozent'; state.tk.d.prozent = ''; tkSave();
   }
   const t = state.tk; const w = t.w; const s = t.d;
+  const normalized = tkDryInput(s);
+  for (const k of ['spenderInkl','stueck','fuell','fuellUnit']) if(s[k]!==normalized[k]) s[k]=normalized[k];
   if (t.c.typ === 'trocken' && ['', 'rtu'].includes(t.c.fluidTyp)) {
     if (t.c.fluidTyp === 'rtu') tkCompetitionSelectUpdate('fluid','product','');
     t.c.fluidTyp='konzentrat'; tkSave();
@@ -912,15 +939,14 @@ function tuecherScreen() {
         ${s.fluidSize ? priceHint(tkListPrice(fluP, s.fluidSize), 'd.fPreis') : ''}` : ''}
       ${fixedFill ? `
         <p class="tk-label">Konzentration für begrenzt viruzid PLUS</p>${tkSeg('d.prozent', [['1', '1 % · 60 Min.'], ['2', '2 % · 30 Min.']])}
-        <p class="tk-hint">3 Liter fertige Lösung je Befüllung sind hinterlegt. Die benötigte Menge Konzentrat wird automatisch berechnet.</p>
+        <p class="tk-hint">${escapeHtml(tkSetFill(s))} Liter fertige Lösung je Befüllung sind hinterlegt. Die benötigte Menge Konzentrat wird automatisch berechnet.</p>
       ` : s.fluidTyp === 'konzentrat' ? `
-        <p class="tk-label">Rechenweg Konzentrat</p>${tkSeg('d.konzWeg', [['prozent', 'über Füllmenge und %'], ['ml', 'ml Konzentrat direkt']])}
+        <p class="tk-label">Konzentratmenge berechnen</p>${tkSeg('d.konzWeg', [['prozent', 'Über Konzentration (%)'], ['ml', 'Konzentrat in ml direkt']])}
         ${s.konzWeg === 'ml' ? tkField('d.konzMl', 'Tatsächlich verwendete ml Konzentrat je Befüllung', 'z. B. 30') : `
-          ${tkUnitField('d.fuell', 'd.fuellUnit', 'Füllmenge der fertigen Lösung', 'z. B. 3')}
           ${tkOptisal(s) ? `<p class="tk-label">Konzentration für begrenzt viruzid PLUS</p>${tkSeg('d.prozent', [['1', '1 % · 60 Min.'], ['2', '2 % · 30 Min.']])}`
             : tkPercentQuick('d')}
-          <p class="tk-label">Prozentangabe volumenbezogen (ml je 100 ml)?</p>${tkSeg('d.volBezug', [['ja', 'Ja'], ['nein', 'Nein / unklar']])}
-          <p class="tk-hint">Nur zur Kostenberechnung, keine Anwendungsempfehlung. Bei „Nein / unklar“ bitte die ml Konzentrat direkt eingeben.</p>`}` : ''}
+          ${tkUnitField('d.fuell','d.fuellUnit','Fertige Lösung je Befüllung','z. B. 3')}
+          <p class="tk-hint">Nur zur Kostenrechnung. Steht die Konzentration nicht in Vol.-% fest, verwende stattdessen die tatsächliche Konzentratmenge in ml.</p>`}` : ''}
       ${s.fluidTyp === 'rtu' ? tkUnitField('d.fuell', 'd.fuellUnit', 'Verwendete Menge je Befüllung', 'z. B. 3') : ''}
       ${t.verwurf ? tkField('d.verworfen', 'Verworfene Tücher je Rolle/Set', 'z. B. 5') : ''}
       <div class="tk-big"><span>Netto pro Tuch</span><strong id="tkDBig">–</strong><small id="tkDNutz"></small></div>
@@ -1027,7 +1053,17 @@ function tuecherBind() {
     }
     tkSave();
   };
-  document.querySelectorAll('[data-tk]').forEach(el => el.addEventListener('input', () => { setPath(el.dataset.tk, el.value); tkUpdateResult(); }));
+  document.querySelectorAll('[data-tk]').forEach(el => {
+    const path = el.dataset.tk;
+    el.addEventListener('input', () => { setPath(path, el.value); tkUpdateResult(); });
+    if (!tkMoneyInputKeys.has(path.split('.').at(-1))) return;
+    if (el.value.trim()) el.value = tkFormatPriceInput(el.value);
+    else el.placeholder = '0,00 €';
+    el.addEventListener('blur', () => {
+      const shown = tkFormatPriceInput(el.value);
+      if (shown !== el.value) { el.value = shown; tkUpdateResult(); }
+    });
+  });
   document.querySelectorAll('[data-tk-set]').forEach(b => b.addEventListener('click', () => { const v = b.dataset.val; setPath(b.dataset.tkSet, v === 'true' ? true : v === 'false' ? false : v); keep(); }));
   $('[data-action="tk-extra-add"]')?.addEventListener('click', () => {
     const k=tkRtuSlots.find(key=>!state.tk[key].on); if (k) state.tk[k]={...tkExtraDefault(),on:true};
@@ -1072,8 +1108,8 @@ function tuecherBind() {
     const s = state.tk.d; const p = PRODUCTS.find(x => x.id === e.target.value);
     s.setId = e.target.value; s.titel = p?.name || ''; s.setSize = p?.sizes?.[0] || '';
     s.stueck = tkSizeTuecher(s.setSize); s.preis = tkPreisAusListe(p, s.setSize);
-    s.spenderInkl = s.setId === 'one-system-plus' ? 'ja' : ''; s.spenderPreis = '';
-    s.fuell = s.setId === 'one-system-plus' ? '3' : ''; s.fuellUnit = 'l'; s.prozent = ''; s.konzMl = '';
+    s.spenderInkl = tkSetFill(s) ? 'ja' : ''; s.spenderPreis = '';
+    s.fuell = tkSetFill(s); s.fuellUnit = 'l'; s.prozent = ''; s.konzMl = '';
     s.volBezug = tkOptisal(s) ? 'ja' : '';
     tkSave(); keep();
   });
@@ -1084,9 +1120,12 @@ function tuecherBind() {
   $('[data-tk-fluid]')?.addEventListener('change', e => {
     const s = state.tk.d; const p = PRODUCTS.find(x => x.id === e.target.value);
     s.fluidId = e.target.value; s.fluidName = p?.name || ''; s.fluidTyp = p ? (/konzentrat/i.test(p.kind) ? 'konzentrat' : 'rtu') : '';
+    if (tkSetFill(s)) { s.fuell=tkSetFill(s); s.fuellUnit='l'; if(!s.spenderInkl) s.spenderInkl='ja'; }
     s.konzWeg = 'prozent'; s.prozent = ''; s.konzMl = ''; s.volBezug = tkOptisal(s) ? 'ja' : '';
     const sizes = tkVolSizes(p);
-    tkApplyFluidSize(s, sizes.includes('5 L') && tkOptisal(s) ? '5 L' : sizes[0] || '');
+    const canister = sizes.find(z=>/^5\s*l$/i.test(z)) || sizes.find(z=>/^6\s*l$/i.test(z));
+    const otherCanister = sizes.find(z=>{const m=volumePattern.exec(z); return m && m[2].toLowerCase()==='l' && Number(m[1].replace(',','.'))>=2.5;});
+    tkApplyFluidSize(s, canister || otherCanister || (s.fluidTyp==='konzentrat' ? '' : sizes[0] || ''));
     tkSave(); keep();
   });
   $('[data-tk-fluid-size]')?.addEventListener('change', e => {
