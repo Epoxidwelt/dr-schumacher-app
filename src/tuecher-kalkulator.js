@@ -3,6 +3,7 @@
 (() => {
 'use strict';
 
+const tkMlFormat='0.## "ml"';
 const volumePattern = /^(\d+(?:[.,]\d+)?)\s*(ml|l)$/i;
 function tkVolSizes(p) { return (p?.sizes || []).filter(z => volumePattern.test(z)); }
 function tkApplyFluidSize(s, size) {
@@ -321,7 +322,7 @@ function tkMakeEditableSheet(XLSX, cols) {
     }),
     row('Fertige Lösung je Befüllung (L)',c=>({t:typeof c.fill==='number'?'n':'s',v:c.fill??'',z:'0.0### "L"'})),
     row('Konzentration in Vol.-% (1 entspricht 1 Vol.-%)',c=>val(c,'pct')),
-    row('Konzentrat je Befüllung direkt (ml)',c=>val(c,'mlIn')),
+    row('Konzentrat je Befüllung direkt (ml)',c=>({t:typeof c.mlIn==='number'?'n':'s',v:c.mlIn??'',z:tkMlFormat})),
     row('Flüssigkeitskosten je Befüllung direkt (€)',c=>euroIn(c,'direct')),
     row('Verworfene Tücher je Gebinde',c=>val(c,'discard')),
     [],
@@ -329,7 +330,7 @@ function tkMakeEditableSheet(XLSX, cols) {
       const a=i=>k+i;
       const allowed=c.optisal?',OR('+tkOptisalRates.map(r=>a(11)+'='+r.pct).join(',')+')':'';
       const f='IFERROR(IF('+a(4)+'="Konzentrat in %",IF(AND(ISNUMBER('+a(10)+'),'+a(10)+'>0,ISNUMBER('+a(11)+'),'+a(11)+'>0,'+a(11)+'<=100'+allowed+'),'+a(10)+'*1000*'+a(11)+'/100,""),IF('+a(4)+'="Konzentrat in ml",IF(AND(ISNUMBER('+a(12)+'),'+a(12)+'>0),'+a(12)+',""),IF('+a(4)+'="Vormischung",IF(AND(ISNUMBER('+a(10)+'),'+a(10)+'>0),'+a(10)+'*1000,""),""))),"")';
-      return cell(f,c.ml,'0.##');
+      return cell(f,c.ml,tkMlFormat);
     }),
     row('Berechnete Flüssigkeitskosten (€)',(c,k)=>cell('IFERROR(IF('+k+'4="Vorgetränkt",0,IF('+k+'4="Kosten je Befüllung",IF(AND(ISNUMBER('+k+'13),'+k+'13>=0),'+k+'13,""),IF(AND(ISNUMBER('+k+'16),ISNUMBER('+k+'8),'+k+'8>0,ISNUMBER('+k+'9),'+k+'9>0),'+k+'16*'+k+'8/('+k+'9*1000),""))),"")',c.type==='Vorgetränkt'?0:c.liquid,euroFormat)),
     row('Nettomaterialkosten gesamt (€)',(c,k)=>cell('IFERROR(IF(AND(ISNUMBER('+k+'6),'+k+'6>0,ISNUMBER('+k+'17),OR('+k+'4="Vorgetränkt",AND(ISNUMBER('+k+'7),'+k+'7>=0))),'+k+'6+IF('+k+'4="Vorgetränkt",0,'+k+'7)+'+k+'17,""),"")',c.total,euroFormat)),
@@ -487,15 +488,15 @@ function tkExcelScenarioSheet(XLSX, calc) {
     ['Konzentration auswählen',{t:typeof pct==='number'?'n':'s',v:pct??'',z:pFormat}],
     ['Einwirkzeit (Minuten)',cell('IFERROR(INDEX($E$3:$E$'+end+','+lookup+'),"")',selected?.minutes??'','0')],
     ['Fertige Lösung je Befüllung (L)',{t:'n',v:calc.fill/1000,z:'0.0### "L"'}],
-    ['Konzentrat je Befüllung (ml)',cell('IF('+valid+',B5*1000*B3/100,"")',ml,'0.##')],
+    ['Konzentrat je Befüllung (ml)',cell('IF('+valid+',B5*1000*B3/100,"")',ml,tkMlFormat)],
     ['Nettopreis Konzentratgebinde (€)',calc.price],
-    ['Inhalt Konzentratgebinde (ml)',calc.volume],
+    ['Inhalt Konzentratgebinde (ml)',{t:'n',v:calc.volume,z:tkMlFormat}],
     ['Kosten Konzentrat je Befüllung (€)',cell('IF('+valid+',B6*B7/B8,"")',fluid,'0.00##')],
     ['Preis Rolle / Set inkl. ggf. Spender (€)',calc.set],
     ['Nettomaterialkosten je Befüllung (€)',cell('IF('+valid+',B9+B10,"")',amount,'0.00##')],
     ['Tücher je Rolle / Set (nominal)',calc.count],
     ['Netto pro Tuch (ct, ohne Verwurf)',cell('IF('+valid+',B11/B12*100,"")',amount===''?'':amount/calc.count*100,'0.00')],
-    ['Wasseranteil rechnerisch (ml)',cell('IF('+valid+',B5*1000-B6,"")',ml===''?'':calc.fill-ml,'0.##')],
+    ['Wasseranteil rechnerisch (ml)',cell('IF('+valid+',B5*1000-B6,"")',ml===''?'':calc.fill-ml,tkMlFormat)],
     ['Wirkspektrum (Auszug)',cell('IFERROR(INDEX($F$3:$F$'+end+','+lookup+'),"")',selected?.spectrum??'')],
     ['Prüfbedingungen',cell('IFERROR(INDEX($G$3:$G$'+end+','+lookup+'),"")',selected?.condition??'')],
     [],
@@ -635,11 +636,11 @@ function tkLoadXlsx() {
 }
 function tkXlsxValue(label, value) {
   // Numerische Beträge sind weiterverwendbar. Namen und Rechenwege bleiben Text.
-  if (!/^(Netto|Materialkosten|Kosten je|Flüssigkeitskosten|Einwegspender|Tücher je|Verworfene Tücher|Fertige Lösung je Befüllung)/.test(label)) return value;
-  const m = /^(\d+(?:\.\d{3})*(?:,\d+)?)\s*(€|ct|L)?$/.exec(value);
+  if (!/^(Netto|Materialkosten|Kosten je|Flüssigkeitskosten|Einwegspender|Tücher je|Verworfene Tücher|Fertige Lösung je Befüllung|Konzentrat je Befüllung)/.test(label)) return value;
+  const m = /^(\d+(?:\.\d{3})*(?:,\d+)?)\s*(€|ct|L|ml)?$/.exec(value);
   if (!m) return value;
   const n = Number(m[1].replace(/\./g, '').replace(',', '.'));
-  const z = m[2] === '€' ? '#,##0.00## "€"' : m[2] === 'ct' ? '#,##0.00 "ct"' : m[2] === 'L' ? '0.0### "L"' : '0';
+  const z = m[2] === '€' ? '#,##0.00## "€"' : m[2] === 'ct' ? '#,##0.00 "ct"' : m[2] === 'L' ? '0.0### "L"' : m[2] === 'ml' ? tkMlFormat : '0';
   return Number.isFinite(n) ? {t:'n', v:n, z} : value;
 }
 async function tkDownloadExcel(button) {
@@ -1000,7 +1001,7 @@ function tkCompetitionCard() {
         ${c.spenderInkl === 'nein' ? tkField('c.spenderPreis','Zusätzlicher Spenderpreis je Befüllung €','') : ''}
         ${c.fluidTyp === 'konzentrat' ? `
           <p class="tk-label">Konzentratmenge berechnen</p>${tkSeg('c.konzWeg', [['prozent','Über Konzentration (%)'], ['ml','Konzentrat in ml direkt']])}
-          ${c.konzWeg === 'ml' ? tkField('c.konzMl','ml Konzentrat je Befüllung','') : `
+          ${c.konzWeg === 'ml' ? tkField('c.konzMl','Konzentrat je Befüllung (ml)','z. B. 30') : `
             ${tkCompPercentFields(c)}
             ${tkFillField('c')}
             <p class="tk-hint" id="tkCInheritedFill"></p>
@@ -1154,7 +1155,7 @@ function tkReportModel({includeInstitution=true,includeDateRow=false}={}) {
     if(dry) {
       rows.push(
         row('Fertige Lösung je Befüllung',c=>c.dry&&c.x.konzWeg!=='ml'&&c.x.fluidTyp!=='kosten'?val(tkFillLitres(c.x),tkLitres):'–'),
-        row('Konzentrat je Befüllung (ml)',c=>c.dry&&c.x.fluidTyp==='konzentrat'?val(c.m.mlKonz,tkNumFmt):'–'),
+        row('Konzentrat je Befüllung (ml)',c=>c.dry&&c.x.fluidTyp==='konzentrat'?val(c.m.mlKonz,n=>tkNumFmt(n)+' ml'):'–'),
         row('Einwegspender zusätzlich',c=>c.dry?val(c.m.spender,tkMoney):'–'),
         row('Flüssigkeitskosten je Befüllung',c=>c.dry?val(c.m.fluid,tkMoney4):'–'),
         row('Materialkosten je Gebinde',c=>val(c.dry?c.m.befuellung:c.m.preis,tkMoney4))
@@ -1259,7 +1260,7 @@ function tuecherScreen() {
         <p class="tk-hint">${escapeHtml(tkLitres(tkNum(tkSetFill(s))))} fertige Lösung je Befüllung sind hinterlegt. Die benötigte Menge Konzentrat wird automatisch berechnet.</p>
       ` : s.fluidTyp === 'konzentrat' ? `
         <p class="tk-label">Konzentratmenge berechnen</p>${tkSeg('d.konzWeg', [['prozent', 'Über Konzentration (%)'], ['ml', 'Konzentrat in ml direkt']])}
-        ${s.konzWeg === 'ml' ? tkField('d.konzMl', 'Tatsächlich verwendete ml Konzentrat je Befüllung', 'z. B. 30') : `
+        ${s.konzWeg === 'ml' ? tkField('d.konzMl', 'Tatsächlich verwendetes Konzentrat je Befüllung (ml)', 'z. B. 30') : `
           ${tkOptisal(s) ? tkOptisalDoseHtml()
             : tkPercentQuick('d')}
           ${tkUnitField('d.fuell','d.fuellUnit','Fertige Lösung je Befüllung','z. B. 3')}
