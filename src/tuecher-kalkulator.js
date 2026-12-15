@@ -703,7 +703,7 @@ function tkCompetitionCard() {
         ${!c.fluidProductId ? tkField('c.fluidName','Konzentrat (individuell)','', {text:true,wide:true}) : ''}
         <details class="tk-more"><summary>Rolle / Set aus dem Katalog auswählen (optional)</summary>${tkCompetitionSelect('primary', c)}</details>
       ` : tkCompetitionSelect('primary', c)}
-      ${!c.productId ? `<div class="tk-row">${!c.companyId ? tkField('c.hersteller',dry ? 'Hersteller Rolle / Set (optional)' : 'Hersteller','', {text:true}) : ''}${tkField('c.titel',dry ? 'Bezeichnung Rolle / Set (optional)' : 'Produktname','', {text:true})}</div>` : ''}
+      ${!dry && !c.productId ? `<div class="tk-row">${!c.companyId ? tkField('c.hersteller','Hersteller','', {text:true}) : ''}${tkField('c.titel','Produktname','', {text:true})}</div>` : ''}
       ${packs.length > 1 ? `<label class="tk-field"><span>Packungsgröße</span>${tkSelect('data-tk-competitor-pack',packs,c.pack,'Individuelle Menge eingeben')}</label>` : ''}
       <div class="tk-row">${tkField('c.stueck', dry ? 'Tücher je Rolle/Set' : 'Tücher je Packung','z. B. 100')}${tkField('c.preis', dry ? 'Nettopreis Rolle/Set €' : 'Nettopreis Packung €','')}</div>
       ${dry ? `
