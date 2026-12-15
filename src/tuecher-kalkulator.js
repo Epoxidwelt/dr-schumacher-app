@@ -1267,8 +1267,8 @@ function tuecherScreen() {
     <section class="advisor-card"><h2>Anschreiben</h2>
       <div class="tk-row">${tkField('name', 'Name des Empfängers', 'z. B. Frau Muster', {text:true})}${tkField('absender', 'Absender', 'Dein Name', {text:true})}</div>
       ${tkField('anschreibenEinrichtung', 'Klinik / Einrichtung (optional, erscheint im Anschreiben und PDF)', 'z. B. Klinikum Musterstadt', {text:true})}
-      <p class="tk-label">Betreff</p><p class="tk-betreff">${escapeHtml(TK_BETREFF)}</p>
-      <textarea class="tk-mail" id="tkMail" rows="8" readonly></textarea>
+      <p class="tk-label">Betreff</p><p class="tk-betreff">${escapeHtml(TK_KOSTENVERGLEICH_BETREFF)}</p>
+      <textarea class="tk-mail" id="tkMail" rows="11" readonly></textarea>
       <div class="acq-send-actions"><button type="button" class="primary-button" data-action="tk-copy">Anschreiben kopieren</button></div>
       <p class="tk-hint">Die App sendet nichts. Hänge das PDF, die Excel-Datei oder beide Dateien in deinem Mailprogramm an.</p>
     </section>
@@ -1334,15 +1334,28 @@ function tkUpdateResult() {
     const el=document.getElementById('tkUse-'+side);
     if(el) el.innerHTML=tkUseDetails(tkUseForSide(side));
   }
-  document.getElementById('tkPreview').innerHTML = tkPreviewHtml(tkReportModel());
-  const m = tkAnschreibenExport(); const ta = document.getElementById('tkMail'); if (ta) ta.value = m.body;
+  const report=tkReportModel();
+  document.getElementById('tkPreview').innerHTML = tkPreviewHtml(report);
+  const m = tkAnschreibenExport(report); const ta = document.getElementById('tkMail'); if (ta) ta.value = m.body;
 }
 function tkInstitution() { return String(state.tk.anschreibenEinrichtung||'').trim().replace(/\s+/g,' '); }
-function tkAnschreibenExport() {
-  const m = tkAnschreiben();
-  const institution=tkInstitution();
+const TK_KOSTENVERGLEICH_BETREFF='Kostenvergleich für Desinfektionstücher';
+function tkAnschreibenExport(report=tkReportModel()) {
+  const t=state.tk, institution=tkInstitution(), name=t.name.trim();
   const header=institution?'An: '+institution+'\n\n':'';
-  return { ...m, body: header + m.body.replace('Der Rechenweg steht in der PDF.', 'Der Rechenweg steht in der beigefügten Kalkulation.') };
+  const columns=report.sections.find(s=>s.cols);
+  const hasDry=columns?.rows?.some(([label,...values])=>label==='Trockenrolle / Set · Preis'&&values.some(Boolean));
+  const hasRtu=columns?.rows?.some(([label,...values])=>label==='System'&&values.some(v=>/gebrauchsfertig/i.test(v)));
+  const intro=hasDry&&hasRtu
+    ? 'Anbei finden Sie den Kostenvergleich für gebrauchsfertige und selbst getränkte Desinfektionstücher.'
+    : 'Anbei finden Sie die Kalkulation für Ihre ausgewählten Desinfektionstücher.';
+  const pdf=report.checklist
+    ? 'Im PDF sehen Sie auf Seite 1 die Nettomaterialkosten pro Tuch und auf Seite 2 die wichtigsten Produktmerkmale.'
+    : 'Im PDF sehen Sie die Nettomaterialkosten pro Tuch.';
+  const dry=hasDry?' Beim Selbsttränken sind Tücher und Flüssigkeit getrennt aufgeführt.':'';
+  const example=t.beispiel?'\n\nDie Übersicht enthält Beispielwerte.':'';
+  const body=header+`Guten Tag${name?' '+name:''},\n\n${intro} ${pdf}${dry}${example}\n\nFehlende Preise können Sie in der Excel-Datei ergänzen. Der Stückpreis berechnet sich automatisch. Gerne gehen wir die Kalkulation für Ihren Einsatz gemeinsam durch.\n\nMit freundlichen Grüßen\n${t.absender.trim()||'[Absender]'}`;
+  return {subject:TK_KOSTENVERGLEICH_BETREFF,body};
 }
 function tuecherBind() {
   if (state.screen !== 'tuecher') return;
