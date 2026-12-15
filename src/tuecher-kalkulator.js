@@ -86,53 +86,17 @@ const tkLiquidTimes={
     rows:{1:['Bakterizid/levurozid (EN 13727, EN 13624, EN 16615)','30 Min. bei 1 % (hohe Belastung, mit Mechanik)'],
       1.25:[tkLimEN,'30 Min. bei 1,25 % (niedrige und hohe Belastung)'],2:[tkLimEN,'15 Min. bei 2 % (niedrige und hohe Belastung)'],
       7.5:[tkLimEN,'1 Min. bei 7,5 % (niedrige und hohe Belastung)']}
-  },
-  'eco-incidin-pro': {
-    source:'https://en-de.ecolab.com/-/media/Widen/Healthcare/INCIDIN-PRO_MD-BIO-PT2_DE_LR_pdf.pdf#page=2',
-    rows:{0.5:[tkLimEN,'30 Min. bei 0,5 % (hohe Belastung)'],1:[tkPlusEN,'60 Min. bei 1 % (hohe Belastung)'],
-      1.5:[tkLimEN,'5 Min. bei 1,5 % (hohe Belastung)'],2:[tkPlusEN,'30 Min. bei 2 % (hohe Belastung)']}
-  },
-  'sch-terralin-protect': {
-    source:'https://www.schuelke.com/wMedia-25/docs/produkte/produkt/de-DE/P-910692/ReleasedProduct-910692-DE-de-01-51-ProdInfoSheet-de_DE.pdf#page=1',
-    rows:{0.5:[tkLimEN,'15 Min. bei 0,5 % (hohe Belastung)'],1:[tkPlusEN,'240 Min. bei 1 % (geringe Belastung)'],
-      2:['Norovirus (MNV; EN 14476)','120 Min. bei 2 % (geringe Belastung)']}
-  },
-  'bode-mikrobac-forte': {
-    source:'https://cdn.hartmann.info/product/151522.pdf#page=1',
-    rows:{0.5:[tkPlusEN,'240 Min. bei 0,5 % (geringe und hohe Belastung)'],1:[tkLimEN,'5 Min. bei 1 % (hohe Belastung)'],
-      1.5:['Bakterizid/levurozid (VAH/EN)','5 Min. bei 1,5 % (geringe und hohe Belastung)'],
-      2:[tkPlusEN,'120 Min. bei 2 % (geringe und hohe Belastung)']}
-  },
-  'bode-kohrsolin-ff': {
-    source:'https://www.hartmann.info/-/media/country/website/archive/disinfection/doc/sortimentskatalog-desinfektion-hygiene-2023.pdf?rev=65aebfc7f37b435db14ac5c4cfbd60b0&sc_lang=de-de#page=42',
-    rows:{0.5:[tkPlusEN,'30 Min. bei 0,5 % (geringe Belastung)'],1:[tkPlusEN,'15 Min. bei geringer, 30 Min. bei hoher Belastung (1 %)'],
-      1.5:[tkViruEN,'30 Min. bei 1,5 % (geringe Belastung)'],2:['Viruzid (DVV/RKI)','120 Min. bei 2 % (DVV/RKI)']}
-  },
-  'bb-hexaquart-xl': {
-    // Original B. Braun leaflet; the vendor hosts a copy because the previous manufacturer PDF URL no longer resolves.
-    source:'https://www.ksmedizintechnik.de/wp-content/pdf_datenblaetter/bbraun/BBraun_Hexaquart_XL.pdf#page=1',
-    rows:{0.5:[tkLimEN,'60 Min. bei 0,5 %'],1:[tkLimEN,'5 Min. bei 1 %'],1.5:['Adenoviren (EN 14476)','30 Min. bei 1,5 %'],
-      2:[tkPlusEN,'60 Min. bei 2 %']}
-  },
-  'bb-hexaquart-pure': {
-    source:'https://www.bbraun.de/content/dam/catalog/bbraun/bbraunProductCatalog/S/AEM2015/de-de/b308/hexaquart-pure.pdf#page=1',
-    rows:{0.5:[tkLimEN,'30 Min. bei 0,5 %'],1:[tkLimEN,'5 Min. bei 1 %'],
-      2:['Polyomaviren (EN 14476)','5 Min. bei geringer, 15 Min. bei hoher Belastung (2 %)']}
-  },
-  'bb-melsept-sf': {
-    source:'https://www.ksmedizintechnik.de/wp-content/pdf_datenblaetter/bbraun/BBraun_MelseptSF.pdf#page=1',
-    rows:{0.5:['Begrenzt viruzid','15 Min. bei 0,5 %'],1:['Noroviren (Surrogat MNV)','30 Min. bei 1 %'],2:['Viruzid','120 Min. bei 2 %']}
   }
 };
 function tkLiquidUse(x) {
-  const product=x.fluidProductId || x.fluidId;
+  const product=x.fluidId;
   const data=tkLiquidTimes[product];
   if (!data || x.fluidTyp!=='konzentrat') {
     return x.fluidTyp==='kosten' ? {...tkUnknownUse,time:'Kosten direkt erfasst. Einwirkzeit laut Produktinformation gesondert prüfen.'} : tkUnknownUse;
   }
   const conc=tkConcentration(x), hit=conc===null ? null : data.rows[conc];
   const use=data.use || 'Geeignete Oberflächen.';
-  const op=x.fluidProductId && hit ? ' · Gebrauchslösung' : '';
+  const op='';
   return {use,
     spectrum:hit ? hit[0] : 'Für den gewählten Rechenwert nicht hinterlegt',
     time:hit ? hit[1]+op : 'Für diese Eingabe keine Einwirkzeit ableitbar. Herstellerangaben prüfen.',
@@ -174,21 +138,9 @@ const tkOwnWipeDimensions = {
   'one-system-plus':'30 × 32 cm',
   'one-system-basic':'17,5 × 36 cm'
 };
-// HARTMANN 82160 S. 2; schülke wipes Produktseite; Ecolab FlexPack Produktblatt S. 2.
-// B. Braun Meliseptol Wipes sensitive: nur die ausdrücklich belegte Nachfüllpackung (19530).
-const tkMarketWipeDimensions = {
-  'bode-x-wipes-40':'20 × 30 cm',
-  'bode-x-wipes-basic-90':'20 × 30 cm',
-  'schuelke-wipes-111':'30 × 24 cm',
-  'ecolab-incidin-flexpack':'20 × 38 cm',
-  'bb-meliseptol-wipes-sensitive':{60:'15,2 × 20 cm'}
-};
 function tkCatalogueDimensions(x) {
-  const ownViaManufacturer=x.typ==='trocken' && x.companyId===tkSchumacherRollCompany.id;
-  const market=!!(x.productId && !x.ownSetId && !x.produktId && !x.setId && !ownViaManufacturer);
-  const items=market?tkMarketWipeDimensions:tkOwnWipeDimensions;
-  const item=items[x.produktId||x.setId||x.ownSetId||x.productId];
-  const variant=market?x.pack:tkSizeTuecher(x.size||x.setSize||x.ownSetSize||(ownViaManufacturer?x.pack:''));
+  const item=tkOwnWipeDimensions[x.produktId||x.setId||x.ownSetId];
+  const variant=tkSizeTuecher(x.size||x.setSize||x.ownSetSize);
   return typeof item==='string'?item:item?.[variant]||'';
 }
 function tkWipeDimensions(x) {
@@ -204,34 +156,18 @@ function tkWipeDimensionsField(side) {
   return known ? '<p class="tk-hint">Tuchmaße: '+escapeHtml(known)+'</p>'
     : tkField(side+'.wipeDimensions','Tuchmaße (cm, optional)','z. B. 20 × 30', {text:true});
 }
-// Hersteller-Produktblätter DE: Ecolab Incidin Pro DE-0126, schülke terralin protect,
-// HARTMANN Mikrobac forte/Kohrsolin FF und B. Braun Hexaquart XL/pure/Melsept SF.
-// Die dritte Spalte ist das Gesamtvolumen der bepreisten Einheit.
-const tkCompetitorVolumes = {
-  'eco-incidin-pro':[['karton-3x2','Karton 3 × 2 L',6],['kanister-6','Kanister 6 L',6],['kanister-20','Kanister 20 L',20]],
-  'sch-terralin-protect':[['flasche-2','Flasche 2 L',2],['kanister-5','Kanister 5 L',5]],
-  'bode-mikrobac-forte':[['karton-250x20','Karton 250 × 20 ml',5],['kanister-5','Kanister 5 L',5],['fass-200','Fass 200 L',200]],
-  'bode-kohrsolin-ff':[['karton-125x40','Karton 125 × 40 ml',5],['kanister-5','Kanister 5 L',5]],
-  'bb-hexaquart-xl':[['flasche-1','Flasche 1 L',1],['kanister-5','Kanister 5 L',5]],
-  'bb-hexaquart-pure':[['flasche-1','Flasche 1 L',1],['kanister-5','Kanister 5 L',5]],
-  'bb-melsept-sf':[['flasche-1','Flasche 1 L',1],['kanister-5','Kanister 5 L',5]]
-};
 function tkProductVolumes(d) {
-  if(d.fluidProductId) return tkCompetitorVolumes[d.fluidProductId] || [];
   const p=PRODUCTS.find(x=>x.id===d.fluidId);
   return tkVolSizes(p).map(size=>{
     const v=volumePattern.exec(size);
     return [size,size,Number(v[1].replace(',','.'))*(v[2].toLowerCase()==='l'?1:.001)];
   });
 }
-function tkVolumeInput(c, candidate) {
-  const match=(tkCompetitorVolumes[c.fluidProductId] || []).find(v=>v[0]===candidate);
-  c.volume=match?.[0] || ''; c.fInhalt=match ? String(match[2]) : ''; c.fInhaltUnit='l';
-}
+const tkNeutralVolumes=[['1','1 L'],['2','2 L'],['5','5 L'],['6','6 L'],['10','10 L'],['20','20 L'],['25','25 L']];
 const tkQuickPct=[.5,1,1.5,2];
 function tkPercentQuick(side) {
   const x=state.tk[side], n=tkNum(x.prozent);
-  const known=tkLiquidTimes[x.fluidProductId||x.fluidId]?.rows || {};
+  const known=tkLiquidTimes[x.fluidId]?.rows || {};
   const rates=[...new Set([...tkQuickPct,...Object.keys(known).map(Number)])].sort((a,b)=>a-b);
   const individual=x.prozentIndividuell || n!==null && !rates.includes(n);
   const options=rates.map(p=>[String(p).replace('.',','),tkNumFmt(p)+' %']);
@@ -280,8 +216,8 @@ function tkEditableColumns() {
   const plan=tkCompExcelPlan(t);
   if (!t.c.exportAus && plan) {
     const m=tkCalcCompetition();
-    if (t.c.typ==='trocken') dry(tkCompEffective(t.c),m,[...new Set([t.c.hersteller,t.c.titel,t.c.fluidName].filter(Boolean))].join(' · '),plan.missing);
-    else rtu({...t.c,titel:[t.c.hersteller,t.c.titel].filter(Boolean).join(' · ')},m,plan.missing);
+    if (t.c.typ==='trocken') dry(tkCompEffective(t.c),m,tkCompHeader(t.c),plan.missing);
+    else rtu({...t.c,titel:'Wettbewerbsprodukt'},m,plan.missing);
   }
   return out;
 }
@@ -411,6 +347,7 @@ async function tkDownloadPdf() {
         if(e.section==='body') {
           if(e.row.index%2===0 && sec.rows) e.cell.styles.fillColor=[247,250,252];
           if(e.column.index===0 && sec.rows) e.cell.styles.textColor=muted;
+          if(sec.rows && ['System','Einwirkzeit zum Wirkspektrum'].includes(e.row.raw[0]) && e.cell.raw!=='–') e.cell.styles.fontStyle='bold';
           if(e.column.index>0 && tkIsPriceCell(e.cell.raw)) {
             e.cell.styles.halign='right';
             if(tkIsUnitPrice(e.row.raw[0], e.cell.raw)) {
@@ -727,131 +664,17 @@ function tkVertraulichHtml(side) {
   return `<label class="tk-check"><input type="checkbox" data-tk-check="${side}.vertraulich" ${x.vertraulich ? 'checked' : ''}> Vertrauliche Bestandsdaten des Kunden</label>
     ${x.vertraulich ? `<label class="tk-check tk-sub"><input type="checkbox" data-tk-check="${side}.freigabe" ${x.freigabe ? 'checked' : ''}> Ausdrücklich für PDF und Excel freigegeben</label><p class="tk-hint">Ohne Freigabe bleiben die Zahlen in beiden Dateien ausgeblendet.</p>` : ''}`;
 }
-// Trockene Rollen/Sets aus Herstellerunterlagen. Keine Tränkkompatibilität ableiten.
-// https://de-de.ecolab.com/offerings/incidin-dry-wipes-system/incidin-premium-wipes
-// https://en-de.ecolab.com/-/media/Ecolab/Ecolab-Home/Documents/DocumentLibrary/Brochures/HC/DE-Healthcare/Produktkatalog/Sellsheet_Incidin_Wipes_FlexPack-pdf.pdf#page=2
-// https://www.hartmann.info/de-de/produkte/desinfektion-und-hygiene/fl%C3%A4che/bode-x-wipes/bode-x-wipes-vliesrollen
-// https://www.schuelke.com/de-de/produkte/911121/schuelke-wipes/
-// https://www.bbraun.de/content/dam/catalog/bbraun/bbraunProductCatalog/S/AEM2015/de-de/b331/flyer-wipes-basicbag.pdf
-// https://en-de.ecolab.com/-/media/Ecolab/Ecolab-Home/Documents/DocumentLibrary/Brochures/HC/DE-Healthcare/Produktdatenblaetter/flaechendesinfektion/Incidin_Premium_Wipes_HygPack_11-2017-pdf.pdf
-const tkSchumacherRollCompany={id:'dr-schumacher',name:'Dr. Schumacher'};
-const tkDryCatalog = [
-  ...tkSetProdukte().flatMap(p=>{
-    const sizes=(p.sizes||[]).filter(tkSizeTuecher);
-    return sizes.length ? [{key:p.id,company:tkSchumacherRollCompany.id,name:p.name,sizes}] : [];
-  }),
-  {key:'bode-x-wipes-40', company:'bode', name:'BODE X-Wipes Vliesrolle (40 Tücher)', count:'40'},
-  {key:'bode-x-wipes-basic-90', company:'bode', name:'BODE X-Wipes basic Vliesrolle (90 Tücher)', count:'90'},
-  {key:'schuelke-wipes-111', company:'schuelke', name:'schülke wipes Vliestuchrolle (111 Tücher)', count:'111'},
-  {key:'bbraun-basic-bag-120', company:'bbraun', name:'B. Braun Wipes Basic Bag (120 Tücher)', count:'120'},
-  {key:'ecolab-incidin-premium', company:'ecolab', name:'Incidin™ Premium Wipes – Trockenrolle', count:'99'},
-  {key:'ecolab-incidin-hygpack', company:'ecolab', name:'Incidin™ Premium Wipes HygPack', count:'99'},
-  {key:'ecolab-incidin-flexpack', company:'ecolab', name:'Incidin™ Wipes FlexPack – Einwegset', count:'99'}
-];
-// Gebindegrößen aus Herstellerunterlagen; unbekannte Größen bleiben frei.
-// Schülke 910112 / 912944 / 910931 / 914000; HARTMANN Bacillol- und Mikrobac-Produktseiten;
-// B. Braun Meliseptol-Produktkatalog; Ecolab DACH Flowpack-Halter PIF und Dry Wipes Katalog.
-const tkCompetitorPacks = {
-  'sch-mikrozid-af-wipes':[['50','Premium Softpack · 50 Tücher'],['220','Jumbo Refill · 220 Tücher']],
-  'sch-mikrozid-universal-wipes':[['100','Premium · 100 Tücher'],['80','Premium Maxi · 80 Tücher']],
-  'sch-mikrozid-sensitive-wipes':[['50','Premium Softpack · 50 Tücher'],['100','Premium Softpack · 100 Tücher'],['80','Premium Maxi · 80 Tücher']],
-  'sch-mikrozid-paaplus-wipes':[['50','Dose · 50 Tücher']],
-  'bode-bacillol-af-tissues':[['80','Flowpack · 80 Tücher']],
-  'bode-bacillol-tissues':[['100','Spenderdose · 100 Tücher']],
-  'bode-bacillol-30-tissues':[['120','Flowpack · 120 Tücher'],['80','XL · 80 Tücher']],
-  'bode-bacillol-zero':[['100','Flowpack · 100 Tücher'],['80','XL · 80 Tücher']],
-  'bode-mikrobac-tissues':[['80','Flowpack · 80 Tücher'],['40','XXL · 40 Tücher']],
-  'bode-mikrobac-virucidal':[['80','Flowpack · 80 Tücher']],
-  'bb-meliseptol-wipes-sensitive':[['60','Nachfüllpackung · 60 Tücher'],['100','Flowpack · 100 Tücher'],['42','XL-Flowpack · 42 Tücher']],
-  'bb-meliseptol-hbv-tuecher':[['100','Nachfüllpackung · 100 Tücher']],
-  'eco-incidin-alcohol-wipe':[['100','Flowpack · 100 Tücher']],
-  'eco-incidin-oxywipe-s':[['100','Flowpack · 100 Tücher']],
-  'ecolab-incidin-hygpack':[['99','HygPack · 99 Tücher']]
-};
-function tkCompPacks(c) {
-  const internal=c.typ==='trocken' && c.companyId===tkSchumacherRollCompany.id ? tkDryCatalog.find(p=>p.key===c.productId) : null;
-  return internal ? internal.sizes.map(size=>[size,size]) : tkCompetitorPacks[c.productId] || [];
+// Letters are local labels, not a public mapping to any brand or product.
+const tkNeutralCompanies=['A','B','C','D'].map(id=>[id,'Hersteller '+id]).concat([['other','Andere / ohne Angabe']]);
+const tkNeutralCompany=id=>tkNeutralCompanies.some(([key])=>key===id)?id:'';
+function tkCompetitionSelect(part,c) {
+  const fluid=part==='fluid';
+  const label=fluid?'Konzentrat':c.typ==='trocken'?'Rolle / Set':'Vorgetränkte Tücher';
+  return `<label class="tk-field"><span>${label}: Hersteller</span>${tkSelect('data-tk-competitor-company="'+part+'"',tkNeutralCompanies,fluid?c.fluidCompany:c.companyId,'Bitte auswählen (optional)')}</label>`;
 }
-function tkCompPackCount(c,pack) {
-  return c.typ==='trocken' && c.companyId===tkSchumacherRollCompany.id ? tkSizeTuecher(pack) : pack;
-}
-function tkCompCostOnly(key) { return ['eco-incidin-active','sch-perform','bode-dismozon-plus','sch-terralin-paa'].includes(key); }
-function tkCompTitle(c) {
-  return c.titel.trim() || (c.typ === 'trocken' ? c.fluidName.trim() : '');
-}
-function tkCompetitionRefIds(part) {
-  const t=state.tk;
-  return part === 'fluid' ? [t.d.fluidId].filter(Boolean)
-    : [t.w.produktId,...['rtu1','rtu2'].filter(k=>t[k]?.on).map(k=>t[k].produktId)].filter(Boolean);
-}
-function tkCompetitionMatchKeys(part) {
-  return [...new Set(tkCompetitionRefIds(part).flatMap(id=>(COMPETITOR_EQUIV[id] || []).map(([key])=>key)))];
-}
-function tkCompetitionProducts(part, type, fluidType='') {
-  if (part === 'primary' && type === 'trocken') return tkDryCatalog;
-  const isFluid = part === 'fluid';
-  const matches = tkCompetitionMatchKeys(part);
-  const order = new Map(matches.map((key,i)=>[key,i]));
-  return Object.values(COMPETITOR_PRODUCTS).filter(p => p.area === 'surface' && (isFluid
-    ? /Konzentrat|Granulat/i.test(p.kind) && !/Tücher|Wipes/i.test(p.kind)
-    : /Desinfektionstücher/i.test(p.kind)))
-    .sort((a,b) => (order.get(a.key) ?? 999)-(order.get(b.key) ?? 999) || a.name.localeCompare(b.name, 'de'));
-}
-function tkCompetitionCompany(id) { return id===tkSchumacherRollCompany.id ? tkSchumacherRollCompany.name : COMPETITOR_COMPANIES.find(c => c.id === id)?.name || ''; }
-function tkCompetitionSelect(part, c) {
-  const isFluid = part === 'fluid';
-  const companyId = isFluid ? c.fluidCompany : c.companyId;
-  const productId = isFluid ? c.fluidProductId : c.productId;
-  const list = tkCompetitionProducts(part, c.typ, c.fluidTyp);
-  const firms = new Set(list.map(p => p.company));
-  const companies = COMPETITOR_COMPANIES.filter(x => firms.has(x.id)).map(x => [x.id,x.name]);
-  const products = list.filter(p => p.company === companyId);
-  const compare = isFluid || c.typ !== 'trocken';
-  const prefer = new Set(compare ? tkCompetitionMatchKeys(part) : []);
-  const equivalents = products.filter(p=>prefer.has(p.key));
-  const rest = products.filter(p=>!prefer.has(p.key));
-  const option = p=>`<option value="${escapeHtml(p.key)}" ${p.key===productId?'selected':''}>${escapeHtml(p.name + (isFluid && tkCompCostOnly(p.key) ? ' · Kosten je Befüllung' : ''))}</option>`;
-  const group=(title,rows)=>rows.length ? `<optgroup label="${escapeHtml(title)}">${rows.map(option).join('')}</optgroup>` : '';
-  const label = isFluid ? 'Konzentrat' : c.typ === 'trocken' ? 'Rolle / Set' : 'Vorgetränkte Tücher';
-  const reference = compare && tkCompetitionRefIds(part).map(id=>PRODUCTS.find(p=>p.id===id)?.name).filter(Boolean).join(', ');
-  return `<div class="tk-row">
-    <label class="tk-field"><span>${label}: Hersteller</span>${tkSelect('data-tk-competitor-company="' + part + '"', companies, companyId, 'Individuell eingeben')}</label>
-    ${companyId ? `<label class="tk-field"><span>${label}: Produkt</span>
-      <select class="tk-select" data-tk-competitor-prod="${part}">
-        <option value="">Individuell eingeben</option>
-        ${group('Aus der Äquivalentliste', equivalents)}
-        ${group(compare ? 'Weitere Katalogprodukte' : 'Rollen und Sets', rest)}
-      </select>
-    </label>` : ''}
-  </div>${reference && equivalents.length ? `<p class="tk-hint">Äquivalentliste zu ${escapeHtml(reference)}. Eignung und Kombination für den konkreten Einsatz separat prüfen.</p>` : ''}`;
-}
-function tkCompetitionSelectUpdate(part, field, value) {
-  const c = state.tk.c;
-  const isFluid = part === 'fluid';
-  const company = isFluid ? 'fluidCompany' : 'companyId';
-  const product = isFluid ? 'fluidProductId' : 'productId';
-  if (field === 'company') {
-    c[company] = value;
-    c[product] = '';
-    if (!isFluid) {
-      c.hersteller = tkCompetitionCompany(value);
-      if (c.typ === 'trocken' && !c.fluidCompany && !c.fluidName &&
-        tkCompetitionProducts('fluid',c.typ,c.fluidTyp).some(p=>p.company===value)) c.fluidCompany=value;
-    }
-  } else c[product] = value;
-  const item = tkCompetitionProducts(part, c.typ, c.fluidTyp).find(p => p.company === c[company] && p.key === c[product]);
-  c.freigabe = false;
-  if (isFluid) {
-    c.fluidName = item?.name || '';
-    c.fluidTyp = item && tkCompCostOnly(item.key) ? 'kosten' : 'konzentrat'; c.fDirekt=''; c.volume='';
-    c.fPreis = ''; const volumes=tkCompetitorVolumes[c.fluidProductId] || []; tkVolumeInput(c, volumes.find(v=>v[0]==='kanister-5'||v[0]==='kanister-6')?.[0] || ''); c.fuell = ''; c.fuellUnit = 'l'; c.fuellSource='oben';
-    c.konzWeg = 'prozent'; c.volBezug = item?.key==='eco-incidin-pro' ? 'ja' : ''; c.konzMl = '';
-  } else {
-    c.titel = item?.name || '';
-    c.wipeDimensions='';
-    const packs = tkCompPacks(c); c.pack = packs.length===1 ? packs[0][0] : ''; c.stueck = tkCompPackCount(c,c.pack) || item?.count || ''; c.preis = ''; c.verworfen = '';
-    c.spenderInkl = 'ja'; c.spenderPreis = '';
-  }
+function tkCompHeader(c) {
+  const own=c.rollSource==='own' && tkSetProdukte().find(p=>p.id===c.ownSetId);
+  return own ? 'Wettbewerbsprodukt\nTücher: Dr. Schumacher '+own.name : 'Wettbewerbsprodukt';
 }
 const tkRtuSlots = ['rtu1','rtu2'];
 function tkExtraDefault() {
@@ -898,8 +721,8 @@ function tkExtraSelect(k, product, size) {
 }
 function tkSkuName(x, fallback) { return [x.titel.trim() || fallback,x.size].filter(Boolean).join(' · '); }
 function tkCompetitionDefault() {
-  return { typ:'rtu', wipeDimensions:'', rollSource:'markt', rollCustom:'', ownSetId:'', ownSetSize:'', priceFromOwn:false, pctSource:'oben', fuellSource:'oben', exportAus:false, companyId:'', productId:'', fluidCompany:'', fluidProductId:'', pack:'', volume:'', fDirekt:'', hersteller:'', titel:'', stueck:'', preis:'', spenderInkl:'ja', spenderPreis:'',
-    fluidName:'', fluidTyp:'', fPreis:'', fInhalt:'', fInhaltUnit:'l', fuell:'', fuellUnit:'l',
+  return { typ:'rtu', wipeDimensions:'', rollSource:'markt', ownSetId:'', ownSetSize:'', priceFromOwn:false, pctSource:'oben', fuellSource:'oben', exportAus:false, companyId:'', fluidCompany:'', volume:'', fDirekt:'', stueck:'', preis:'', spenderInkl:'ja', spenderPreis:'',
+    fluidTyp:'', fPreis:'', fInhalt:'', fInhaltUnit:'l', fuell:'', fuellUnit:'l',
     konzWeg:'prozent', prozent:'', volBezug:'', konzMl:'', verworfen:'', freigabe:false };
 }
 function tkCalcCompetition(c = state.tk.c) {
@@ -913,9 +736,8 @@ function tkCalcCompetition(c = state.tk.c) {
 function tkCompOwnRoll(c, id) {
   const product = tkSetProdukte().find(p => p.id === id);
   c.rollSource='own'; c.rollCustom=''; c.wipeDimensions='';
-  c.companyId=''; c.productId=''; c.pack=''; c.hersteller='';
+  c.companyId='';
   c.ownSetId=product?.id || ''; c.ownSetSize=product?.sizes?.[0] || '';
-  c.titel=product?.name || '';
   c.stueck=tkSizeTuecher(c.ownSetSize);
   c.preis=''; c.priceFromOwn=false; c.freigabe=false; c.verworfen='';
   c.spenderInkl='ja'; c.spenderPreis='';
@@ -953,7 +775,8 @@ function tkCompExportReady(t=state.tk,model=null) {
 }
 function tkCompPdfEligible(t=state.tk) {
   const c=t.c;
-  const selected=c.typ==='trocken' ? c.titel.trim() && c.fluidName.trim() : tkCompTitle(c);
+  const roll=Boolean(c.ownSetId || c.companyId || tkNum(c.stueck)>0);
+  const selected=c.typ==='trocken' ? roll && Boolean(c.fluidCompany || tkNum(c.fInhalt)>0 || tkNum(c.fDirekt)!==null) : roll;
   return t.wettbewerb && !tkCompExportBlocked(t) && Boolean(selected);
 }
 function tkCompExcelPlan(t=state.tk,model=null) {
@@ -982,20 +805,7 @@ function tkCompCopyPrice(t=state.tk) {
   return t.vergleich && c.rollSource==='own' && c.ownSetId && c.ownSetId===d.setId &&
     c.ownSetSize===d.setSize && (!d.vertraulich || d.freigabe) ? tkValidators(d,{}).money('preis') : null;
 }
-const tkManualRoll='__manual__';
-function tkCompMarketRollFields(c) {
-  const firms=new Set(tkDryCatalog.map(p=>p.company));
-  const companies=[tkSchumacherRollCompany,...COMPETITOR_COMPANIES].filter(x=>firms.has(x.id)).map(x=>[x.id,x.name]);
-  const products=tkDryCatalog.filter(p=>p.company===c.companyId).map(p=>[p.key,p.name]);
-  const manual=[tkManualRoll,'Individuell eingeben'];
-  return `<div class="tk-row">
-    ${c.rollCustom!=='firma' ? `<label class="tk-field"><span>Hersteller der Rolle</span>${tkSelect('data-tk-roll-company',[...companies,manual],c.companyId,'Hersteller auswählen')}</label>` : ''}
-    ${c.companyId && c.rollCustom!=='produkt' ? `<label class="tk-field"><span>Produkt</span>${tkSelect('data-tk-roll-product',[...products,manual],c.productId,'Rolle oder Set auswählen')}</label>` : ''}
-  </div>
-  ${c.rollCustom ? `${tkField('c.titel',c.rollCustom==='firma' ? 'Hersteller und Produkt' : 'Produkt (individuell)','', {text:true,wide:true})}
-    <button type="button" class="tk-pricehint" data-action="tk-roll-back-to-catalog">Aus dem Katalog wählen</button>` : ''}
-  ${c.productId==='ecolab-incidin-flexpack' ? '<p class="tk-hint">Trockenes 99er-Einwegset zum Befüllen. Produktinformation zur passenden Gebrauchslösung und Füllmenge beachten.</p>' : ''}`;
-}
+function tkCompMarketRollFields(c) { return tkCompetitionSelect('primary',c); }
 function tkCompRollFields(c) {
   const own=c.rollSource==='own', items=tkSetProdukte();
   const product=items.find(p=>p.id===c.ownSetId);
@@ -1012,24 +822,22 @@ function tkCompPercentFields(c) {
 }
 function tkCompetitionCard() {
   const t = state.tk, c = t.c;
-  const dry = c.typ === 'trocken', packs=tkCompPacks(c);
+  const dry = c.typ === 'trocken';
   return `<section class="advisor-card">
     <h2>Wettbewerber</h2>
     <p class="tk-label">Wettbewerbsprodukt eintragen?</p>${tkSeg('wettbewerb', [[false, 'Nein'], [true, 'Ja']])}
     ${t.wettbewerb ? `<p class="tk-label">System</p>${tkSeg('c.typ', [['rtu','Vorgetränkt'], ['trocken','Selbst getränkt']])}
       ${dry ? `
         ${tkCompetitionSelect('fluid', c)}
-        ${!c.fluidProductId ? tkField('c.fluidName','Konzentrat (individuell)','', {text:true,wide:true}) : ''}
+        ${tkSeg('c.fluidTyp',[['konzentrat','Konzentrat'],['kosten','Kosten je Befüllung']])}
         ${c.fluidTyp === 'kosten' ? tkField('c.fDirekt','Nettokosten Konzentrat je Befüllung €','') + '<p class="tk-hint">Für dieses Präparat die Kosten der eingesetzten Menge direkt eingeben, nicht in ml umrechnen.</p>' : ''}
         ${c.fluidTyp === 'konzentrat' ? `
-          ${tkCompetitorVolumes[c.fluidProductId] ? `<label class="tk-field"><span>Konzentratgebinde</span>${tkSelect('data-tk-competitor-volume',tkCompetitorVolumes[c.fluidProductId],c.volume,'Individuell eingeben')}</label>` : ''}
+          <label class="tk-field"><span>Konzentratgebinde</span>${tkSelect('data-tk-competitor-volume',tkNeutralVolumes,c.volume,'Individuell eingeben')}</label>
           ${tkField('c.fPreis','Nettopreis Konzentratgebinde €','')}
           ${c.volume ? '' : tkUnitField('c.fInhalt','c.fInhaltUnit','Inhalt des Konzentratgebindes','')}
         ` : ''}
         ${tkCompRollFields(c)}
       ` : tkCompetitionSelect('primary', c)}
-      ${!dry && !c.productId ? `<div class="tk-row">${!c.companyId ? tkField('c.hersteller','Hersteller','', {text:true}) : ''}${tkField('c.titel','Produktname','', {text:true})}</div>` : ''}
-      ${packs.length > 1 ? `<label class="tk-field"><span>Packungsgröße</span>${tkSelect('data-tk-competitor-pack',packs,c.pack,'Individuelle Menge eingeben')}</label>` : ''}
       ${tkWipeDimensionsField('c')}
       <div class="tk-row">${tkField('c.stueck', dry ? 'Tücher je Rolle/Set' : 'Tücher je Packung','z. B. 100')}${tkField('c.preis', dry ? 'Nettopreis Rolle/Set €' : 'Nettopreis Packung €','')}</div>
       ${dry ? `
@@ -1102,7 +910,19 @@ function tkLoad() {
     if(old && !old.fuellSource && tkFillLitres(old)>0) state.tk.c.fuellSource='eigen';
   } catch {}
   state.tk.volumeInput=true;
-  if(migrate || legacy || !saved) tkSave();
+  const c=state.tk.c;
+  const hadIdentity=['productId','fluidProductId','hersteller','titel','fluidName','rollCustom'].some(key=>Boolean(c[key]));
+  if(c.typ==='trocken' && c.companyId==='dr-schumacher' && c.productId && !c.ownSetId) {
+    const own=tkSetProdukte().find(p=>p.id===c.productId);
+    if(own) {c.rollSource='own'; c.ownSetId=own.id;c.ownSetSize=c.pack||own.sizes?.[0]||'';}
+  }
+  const normalizedVolume=tkNeutralVolumes.some(([v])=>v===c.volume)?c.volume:'';
+  const changed=hadIdentity || c.companyId!==tkNeutralCompany(c.companyId) || c.fluidCompany!==tkNeutralCompany(c.fluidCompany) || c.volume!==normalizedVolume;
+  for(const key of ['productId','fluidProductId','hersteller','titel','fluidName','rollCustom','pack']) delete c[key];
+  c.companyId=tkNeutralCompany(c.companyId);
+  c.fluidCompany=tkNeutralCompany(c.fluidCompany);
+  c.volume=normalizedVolume;
+  if(migrate || legacy || !saved || changed) tkSave();
 }
 function tkCalcD(input = state.tk.d) {
   const s = tkDryInput(input);
@@ -1177,16 +997,10 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
   }
   if(!t.c.exportAus && (forExcel ? tkCompExportReady(t) : tkCompPdfEligible(t))) {
     const x=tkCompEffective(t.c), dry=x.typ==='trocken';
-    const product=[...new Set([x.hersteller,x.titel].filter(Boolean))].join(' · ');
-    const named=(maker,name)=>maker && !name.toLocaleLowerCase('de-DE').startsWith(maker.toLocaleLowerCase('de-DE')+' ') && name.toLocaleLowerCase('de-DE')!==maker.toLocaleLowerCase('de-DE')
-      ? maker+' '+name : name;
-    const maker=x.ownSetId?tkSchumacherRollCompany.name:x.hersteller;
-    const fluid=named(tkCompetitionCompany(x.fluidCompany),x.fluidName.trim());
-    const fluidLabel=x.volume?.startsWith('kanister-')?'Kanister':x.fluidTyp==='konzentrat'?'Konzentrat':'Flüssigkeit';
-    const header=dry ? fluidLabel+': '+short(fluid,60)+'\nTücher: '+short(named(maker,x.titel.trim()),60) : product;
-    entry(x,tkCalcCompetition(),header,
+    const report={...x,fluidName:dry?'Wettbewerbskonzentrat':''};
+    entry(report,tkCalcCompetition(),tkCompHeader(x),
       dry?'Wettbewerbsvergleich · selbst getränkt':'Wettbewerbsvergleich · gebrauchsfertig',
-      dry?tkLiquidUse(x):tkUnknownUse,dry);
+      tkUnknownUse,dry);
   }
   const val=(value,format)=>value===null||value===undefined?'–':format(value);
   const pending='Bitte Preis nachtragen';
@@ -1248,7 +1062,7 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
     if(t.verwurf) rows.push(row('Verworfene Tücher',c=>val(c.m.verworfen,String)),row('Netto pro nutzbarem Tuch',c=>val(c.m.proNutzbar,tkCents)));
     sections.push({title:'Vergleich: Einsatz und Nettomaterialkosten',cols:['',...cols.map(c=>c.label)],rows});
   }
-  const notes=[tkUseNote,tkCostNote,'Stückpreis = Materialkosten (Packungspreis bzw. Rolle/Set + Flüssigkeit + ggf. Spender) ÷ Tuchzahl.'];
+  const notes=['Alle Preise zzgl. MwSt.',tkUseNote,tkCostNote,'Stückpreis = Materialkosten (Packungspreis bzw. Rolle/Set + Flüssigkeit + ggf. Spender) ÷ Tuchzahl.'];
   if(cols.some(c=>c.dry))notes.push('Gleiche Konzentration bedeutet nicht gleiche Wirkung. Eignung der Kombination nach Herstellerangaben und Hygieneplan prüfen.');
   if(pricesMissing)notes.push('Bitte fehlende Preise nachtragen. Ohne vollständige Angaben wird kein Nettopreis pro Tuch ausgewiesen.');
   if(!cols.length)notes.push('Keine Produktdaten für den Export verfügbar.');
@@ -1279,7 +1093,6 @@ function tuecherScreen() {
   const normalized = tkDryInput(s);
   for (const k of ['spenderInkl','stueck','fuell','fuellUnit']) if(s[k]!==normalized[k]) s[k]=normalized[k];
   if (t.c.typ === 'trocken' && ['', 'rtu'].includes(t.c.fluidTyp)) {
-    if (t.c.fluidTyp === 'rtu') tkCompetitionSelectUpdate('fluid','product','');
     t.c.fluidTyp='konzentrat'; tkSave();
   }
   const wp = PRODUCTS.find(x => x.id === w.produktId);
@@ -1425,8 +1238,8 @@ function tkUpdateResult() {
     const ul = document.getElementById('tkCSteps'); if (ul) ul.innerHTML = c.steps.map(x => '<li>' + escapeHtml(x) + '</li>').join('');
     let open = c.open?.length ? 'Noch offen: ' + c.open.join(' · ') : '';
     if (tkCompExportBlocked(t)) open += (open ? ' · ' : '') + 'Übernommene vertrauliche Werte bleiben ohne Freigabe oben vom Export ausgeschlossen.';
-    if (!ready && !tkCompExportBlocked(t) && c.proTuch!==null && !tkCompTitle(t.c)) {
-      open += (open ? ' · ' : '') + 'Für den Export bitte das Produkt auswählen oder benennen.';
+    if (!ready && !tkCompExportBlocked(t) && c.proTuch!==null && !tkCompPdfEligible(t)) {
+      open += (open ? ' · ' : '') + 'Für den Export bitte die Angaben zum System vervollständigen.';
     }
     set('tkCOpen', open);
   }
@@ -1455,7 +1268,7 @@ function tuecherBind() {
         if(val==='own') tkCompOwnRoll(c,'one-system-plus');
         else {
           c.rollSource='markt'; c.rollCustom=''; c.ownSetId=''; c.ownSetSize=''; c.priceFromOwn=false;
-          tkCompetitionSelectUpdate('primary','company','');
+          Object.assign(c,{companyId:'',stueck:'',preis:'',wipeDimensions:'',spenderPreis:'',spenderInkl:'ja',verworfen:'',freigabe:false});
         }
       }
     } else if (path==='c.pctSource') {
@@ -1476,30 +1289,15 @@ function tuecherBind() {
       if(k==='d' && state.tk.c.pctSource==='oben') state.tk.c.freigabe=false;
     } else if (path === 'c.fluidTyp' && state.tk.c.fluidTyp !== val) {
       const c=state.tk.c;
-      const manualName=c.fluidProductId ? '' : c.fluidName;
-      c.fluidTyp=val;
-      if (c.fluidCompany && !tkCompetitionProducts('fluid',c.typ,val).some(p=>p.company===c.fluidCompany)) c.fluidCompany='';
-      tkCompetitionSelectUpdate('fluid','product',''); c.fluidName=manualName;
+      c.fluidTyp=val; c.freigabe=false;
     } else if (path === 'c.typ' && state.tk.c.typ !== val) {
-      // Preise und Freigabe nicht in einen anderen Systemtyp übernehmen.
-      const { companyId, productId, hersteller, titel } = state.tk.c;
-      state.tk.c = {...tkCompetitionDefault(), typ:val, fluidTyp:val === 'trocken' ? 'konzentrat' : '', hersteller:companyId ? '' : hersteller, titel:productId ? '' : titel};
+      state.tk.c = {...tkCompetitionDefault(), typ:val, fluidTyp:val === 'trocken' ? 'konzentrat' : ''};
     } else {
       if (k) state.tk[k][f] = val; else state.tk[f] = val;
       if(path==='c.preis') state.tk.c.priceFromOwn=false;
       if(path==='c.fuell') { state.tk.c.fuellSource='eigen'; state.tk.c.fuellUnit='l'; }
       if(k==='d' && state.tk.c.pctSource==='oben' && ['prozent','konzWeg','fluidTyp','vertraulich','freigabe'].includes(f)) state.tk.c.freigabe=false;
       if (path === 'd.prozent' && tkFixedFill(state.tk.d)) state.tk.d.konzWeg = 'prozent';
-      if (path === 'c.hersteller') {
-        state.tk.c.companyId = ''; state.tk.c.productId = '';
-        const select = $('[data-tk-competitor-company="primary"]'); if (select) select.value = '';
-        $('[data-tk-competitor-prod="primary"]')?.closest('label')?.remove();
-      }
-      if (path === 'c.titel' || path === 'c.fluidName') {
-        const part = f === 'titel' ? 'primary' : 'fluid';
-        state.tk.c[part === 'primary' ? 'productId' : 'fluidProductId'] = '';
-        const select = $('[data-tk-competitor-prod="' + part + '"]'); if (select && !(f==='titel' && state.tk.c.typ==='trocken')) select.value = '';
-      }
       if (k === 'c' && f !== 'freigabe' || path === 'wettbewerb' && !val) state.tk.c.freigabe = false;
     }
     if (path === 'vergleich' && state.tk.c.pctSource==='oben') state.tk.c.freigabe=false;
@@ -1547,20 +1345,6 @@ function tuecherBind() {
   document.querySelectorAll('[data-tk-extra-size]').forEach(el=>el.addEventListener('change', () => {
     const k=el.dataset.tkExtraSize; tkExtraSelect(k,state.tk[k].produktId,el.value); tkSave(); keep();
   }));
-  for(const [selector,kind] of [['[data-tk-roll-company]','company'],['[data-tk-roll-product]','product']]){
-    $(selector)?.addEventListener('change',e=>{
-      const c=state.tk.c, value=e.target.value, manual=value===tkManualRoll;
-      tkCompetitionSelectUpdate('primary',kind,manual?'':value);
-      c.rollCustom=manual?(kind==='company'?'firma':'produkt'):'';
-      c.priceFromOwn=false; c.spenderPreis='';
-      tkSave(); keep();
-    });
-  }
-  $('[data-action="tk-roll-back-to-catalog"]')?.addEventListener('click',()=>{
-    const c=state.tk.c, kind=c.rollCustom==='firma'?'company':'product';
-    c.rollCustom=''; tkCompetitionSelectUpdate('primary',kind,'');
-    c.priceFromOwn=false; c.spenderPreis=''; tkSave(); keep();
-  });
   $('[data-tk-own-roll]')?.addEventListener('change',e=>{
     tkCompOwnRoll(state.tk.c,e.target.value); tkSave(); keep();
   });
@@ -1576,17 +1360,13 @@ function tuecherBind() {
   });
   $('[data-tk-competitor-volume]')?.addEventListener('change', e => {
     const c=state.tk.c, value=e.target.value;
-    tkVolumeInput(c,value); c.fPreis=''; c.freigabe=false; tkSave(); keep();
-  });
-  $('[data-tk-competitor-pack]')?.addEventListener('change', e => {
-    const c=state.tk.c, value=e.target.value;
-    c.wipeDimensions=''; c.pack=value; c.stueck=tkCompPackCount(c,value); c.preis=''; c.freigabe=false; tkSave(); keep();
+    c.volume=value; c.fInhalt=value; c.fInhaltUnit='l'; c.fPreis=''; c.freigabe=false; tkSave(); keep();
   });
   document.querySelectorAll('[data-tk-competitor-company]').forEach(el => el.addEventListener('change', () => {
-    tkCompetitionSelectUpdate(el.dataset.tkCompetitorCompany, 'company', el.value); tkSave(); keep();
-  }));
-  document.querySelectorAll('[data-tk-competitor-prod]').forEach(el => el.addEventListener('change', () => {
-    tkCompetitionSelectUpdate(el.dataset.tkCompetitorProd, 'product', el.value); tkSave(); keep();
+    const c=state.tk.c, value=tkNeutralCompany(el.value);
+    if(el.dataset.tkCompetitorCompany==='fluid') {c.fluidCompany=value;c.fPreis='';c.fDirekt='';}
+    else {c.companyId=value;c.preis='';}
+    c.freigabe=false; tkSave(); keep();
   }));
   $('[data-action="tk-copy-own-fill"]')?.addEventListener('click',()=>{
     if(tkCompInheritedFill()===null)return;
