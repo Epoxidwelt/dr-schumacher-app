@@ -204,20 +204,6 @@ function tkWipeDimensionsField(side) {
   return known ? '<p class="tk-hint">Tuchmaße: '+escapeHtml(known)+'</p>'
     : tkField(side+'.wipeDimensions','Tuchmaße (cm, optional)','z. B. 20 × 30', {text:true});
 }
-const tkAdvantages = {
-  'descosept-sensitive-wipes':'Gebrauchsfertiges Flowpack. Die Faltung erleichtert die Einzelentnahme.',
-  'descosept-sensitive-wipes-xl':'Gebrauchsfertig im XL-Format für mittelgroße Flächen.',
-  'cleanisept-wipes':'Alkoholfreie, gebrauchsfertige Tücher für geeignete Oberflächen.',
-  'cleanisept-wipes-maxi':'Alkoholfreie, gebrauchsfertige Tücher für geeignete alkoholempfindliche Oberflächen.',
-  'cleanisept-wipes-forte':'Alkoholfreie, gebrauchsfertige Tücher mit breitem Wirkspektrum.',
-  'cleanisept-wipes-forte-maxi':'Alkoholfreie Maxi-Tücher mit breitem Wirkspektrum.'
-};
-function tkRtuAdvantage(x) {
-  return tkAdvantages[x.produktId] || (x.produktId ? 'Gebrauchsfertig, ohne Ansetzen oder Befüllen.' : 'Nicht hinterlegt.');
-}
-function tkDryAdvantage(d) {
-  return tkFixedFill(d) ? 'Alkoholfreie Flächendesinfektion. Einwegset mit enthaltener Tuchrolle.' : 'Befüllung mit einer für das System geeigneten Lösung.';
-}
 // Hersteller-Produktblätter DE: Ecolab Incidin Pro DE-0126, schülke terralin protect,
 // HARTMANN Mikrobac forte/Kohrsolin FF und B. Braun Hexaquart XL/pure/Melsept SF.
 // Die dritte Spalte ist das Gesamtvolumen der bepreisten Einheit.
@@ -1156,23 +1142,23 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
     const text=String(value||'').trim().replace(/\s+/g,' ');
     return text.length>max?text.slice(0,max-1)+'…':text;
   };
-  const entry=(x,m,label,type,use,advantage,dry=false)=>{
-    cols.push({x,m,label:short(label),type,use,advantage,dry});
+  const entry=(x,m,label,type,use,dry=false)=>{
+    cols.push({x,m,label:short(label),type,use,dry});
   };
-  if(keep(t.w)) entry(t.w,tkCalcW(),tkSkuName(t.w,'Gebrauchsfertige Tücher'),'Gebrauchsfertig',tkRtuUse(t.w.produktId),tkRtuAdvantage(t.w));
+  if(keep(t.w)) entry(t.w,tkCalcW(),tkSkuName(t.w,'Gebrauchsfertige Tücher'),'Gebrauchsfertig',tkRtuUse(t.w.produktId));
   for(const k of tkRtuSlots) {
     const x=t[k];
-    if(x.on&&x.produktId&&keep(x)) entry(x,tkCalcCompetition(x),tkSkuName(x,'Gebrauchsfertige Tücher'),'Gebrauchsfertig',tkRtuUse(x.produktId),tkRtuAdvantage(x));
+    if(x.on&&x.produktId&&keep(x)) entry(x,tkCalcCompetition(x),tkSkuName(x,'Gebrauchsfertige Tücher'),'Gebrauchsfertig',tkRtuUse(x.produktId));
   }
   if(t.vergleich&&keep(t.d)) {
     const x=tkDryInput(t.d);
-    entry(x,tkCalcD(),x.titel||'Trockentuch-System','Selbst getränkt',tkLiquidUse(x),tkDryAdvantage(x),true);
+    entry(x,tkCalcD(),x.titel||'Trockentuch-System','Selbst getränkt',tkLiquidUse(x),true);
   }
   if(!t.c.exportAus && (forExcel ? tkCompExportReady(t) : tkCompPdfEligible(t))) {
     const x=tkCompEffective(t.c), dry=x.typ==='trocken';
     entry(x,tkCalcCompetition(),[...new Set([x.hersteller,x.titel||x.fluidName].filter(Boolean))].join(' · '),
       dry?'Wettbewerbsvergleich · selbst getränkt':'Wettbewerbsvergleich · gebrauchsfertig',
-      dry?tkLiquidUse(x):tkUnknownUse,dry?'Rolle und Flüssigkeit getrennt kalkuliert.':'Kein Ansetzen oder Befüllen.',dry);
+      dry?tkLiquidUse(x):tkUnknownUse,dry);
   }
   const val=(value,format)=>value===null||value===undefined?'–':format(value);
   const pending='Bitte Preis nachtragen';
@@ -1187,7 +1173,7 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
   if(cols.length){
     const row=(name,fn)=>[name,...cols.map(fn)];
     const dry=cols.some(c=>c.dry);
-    const rows=[row('System',c=>c.type),row('Einsatz',c=>c.use.use),row('Vorteile',c=>c.advantage)];
+    const rows=[row('System',c=>c.type),row('Einsatz',c=>c.use.use)];
     if(dry) rows.push(
       ...(forExcel ? [
         row('Flüssigkeit',c=>c.dry ? short(c.x.fluidName,80)||'–' : '–'),
