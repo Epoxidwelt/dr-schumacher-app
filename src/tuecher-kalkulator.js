@@ -214,10 +214,9 @@ async function tkDownloadPdf() {
   const wide = m.sections.some(sec=>sec.cols?.length > 2);
   const doc = new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:wide ? 'landscape' : 'portrait'});
   const pw=doc.internal.pageSize.getWidth(), ph=doc.internal.pageSize.getHeight(), mx=13, width=pw-2*mx;
-  const {blue,green,pale,muted,line}=tkBrand;
+  const {blue,pale,muted,line}=tkBrand;
   const logo=await logoDataUrl();
   let y=18;
-  doc.setFillColor(...green); doc.rect(mx,8,18,1.3,'F');
   doc.setFont('helvetica','normal'); doc.setFontSize(19); doc.setTextColor(...blue);
   const title=doc.splitTextToSize(m.title,width-(logo ? 48 : 0));
   doc.text(title,mx,y); if (logo) doc.addImage(logo,'PNG',pw-mx-37,9,37,13.3);
@@ -579,7 +578,7 @@ function tkCompetitionSelectUpdate(part, field, value) {
   if (isFluid) {
     c.fluidName = item?.name || '';
     c.fluidTyp = item && tkCompCostOnly(item.key) ? 'kosten' : 'konzentrat'; c.fDirekt=''; c.volume='';
-    c.fPreis = ''; const volumes=tkCompetitorVolumes[c.fluidProductId] || []; tkVolumeInput(c, volumes.find(v=>v[0]==='kanister-5'||v[0]==='kanister-6')?.[0] || ''); c.fuell = ''; c.fuellUnit = 'l';
+    c.fPreis = ''; const volumes=tkCompetitorVolumes[c.fluidProductId] || []; tkVolumeInput(c, volumes.find(v=>v[0]==='kanister-5'||v[0]==='kanister-6')?.[0] || ''); c.fuell = ''; c.fuellUnit = 'l'; c.fuellSource='oben';
     c.konzWeg = 'prozent'; c.volBezug = item?.key==='eco-incidin-pro' ? 'ja' : ''; c.konzMl = '';
   } else {
     c.titel = item?.name || '';
@@ -653,7 +652,7 @@ function tkCompactReport(t, w, d, head, showW, showD) {
   if (showD) sections.push(tkCompactManual('Selbst getränkte Tücher',t.d,d,tkFixedFill(t.d)));
   if (t.wettbewerb && tkCompCanExport(t) && tkCompTitle(t.c)) {
     const c=tkCalcCompetition();
-    if (c.proTuch !== null && !Object.keys(c.err).length) sections.push(tkCompactManual('Wettbewerber',t.c,c,false));
+    if (c.proTuch !== null && !Object.keys(c.err).length) sections.push(tkCompactManual('Wettbewerber',tkCompEffective(t.c),c,false));
   }
   const notes = ['Nettomaterialkosten ohne Personalaufwand. Stückpreis = Materialkosten ÷ Tuchzahl.',
     'Kein Vergleich pro Fläche oder Anwendung. Eignung, Wirkspektrum und Einwirkzeit je Produkt und Einsatz prüfen.'];
@@ -671,6 +670,7 @@ function tkCompactManual(title, x, m, fixed) {
     rows.push(['Nettomaterialkosten je Befüllung',m.befuellung === null ? '–' : tkMoney4(m.befuellung)]);
     rows.push(['Rechenweg je Befüllung',basis+(m.spender > 0 ? ' + '+tkMoney(m.spender)+' Spender' : '')+' + '+fluid+' Flüssigkeit']);
     if (x.fluidName) rows.push(['Flüssigkeit', x.fluidName + (fixed && m.mlKonz !== null ? ' · '+tkNumFmt(m.mlKonz)+' ml Konzentrat / '+tkLitres(tkNum(tkSetFill(x)))+' Lösung' : '')]);
+    if (title==='Wettbewerber' && tkCompUsesPercent(x) && tkFillLitres(x)>0) rows.push(['Fertige Lösung je Befüllung',tkLitres(tkFillLitres(x))]);
     if (fixed) rows.push(['Begrenzt viruzid PLUS',tkUse('d').time]);
   } else rows.push(['Nettopreis Packung',m.preis === null ? '–' : tkMoney(m.preis)]);
   rows.push(['Netto pro Tuch',m.proTuch === null ? '–' : tkCents(m.proTuch)]);
@@ -679,7 +679,7 @@ function tkCompactManual(title, x, m, fixed) {
   return {title, rows};
 }
 function tkCompetitionDefault() {
-  return { typ:'rtu', rollSource:'markt', rollCustom:'', ownSetId:'', ownSetSize:'', priceFromOwn:false, pctSource:'oben', companyId:'', productId:'', fluidCompany:'', fluidProductId:'', pack:'', volume:'', fDirekt:'', hersteller:'', titel:'', stueck:'', preis:'', spenderInkl:'ja', spenderPreis:'',
+  return { typ:'rtu', rollSource:'markt', rollCustom:'', ownSetId:'', ownSetSize:'', priceFromOwn:false, pctSource:'oben', fuellSource:'oben', exportAus:false, companyId:'', productId:'', fluidCompany:'', fluidProductId:'', pack:'', volume:'', fDirekt:'', hersteller:'', titel:'', stueck:'', preis:'', spenderInkl:'ja', spenderPreis:'',
     fluidName:'', fluidTyp:'', fPreis:'', fInhalt:'', fInhaltUnit:'l', fuell:'', fuellUnit:'l',
     konzWeg:'prozent', prozent:'', volBezug:'', konzMl:'', verworfen:'', freigabe:false };
 }
@@ -706,16 +706,33 @@ function tkCompInheritedPct(t=state.tk) {
   return t.vergleich && upper.fluidTyp==='konzentrat' && upper.konzWeg==='prozent' &&
     Number.isFinite(n) && n>0 && n<=100 && (!tkOptisal(upper) || [1,2].includes(n)) ? n : null;
 }
+function tkCompInheritedFill(t=state.tk) {
+  const d=t.d;
+  if(!t.vergleich || !(d.fluidTyp==='rtu' || d.fluidTyp==='konzentrat' && d.konzWeg==='prozent')) return null;
+  const n=tkFillLitres(tkDryInput(d));
+  return n>0 ? n : null;
+}
+function tkCompUsesPercent(c) {
+  return c.typ==='trocken' && c.fluidTyp==='konzentrat' && c.konzWeg==='prozent';
+}
 function tkCompEffective(c,t=state.tk) {
-  return c.typ==='trocken' && c.fluidTyp==='konzentrat' && c.konzWeg==='prozent' && c.pctSource==='oben'
-    ? {...c,prozent:tkCompInheritedPct(t) ?? ''} : c;
+  if(!tkCompUsesPercent(c))return c;
+  const x={...c};
+  if(c.pctSource==='oben')x.prozent=tkCompInheritedPct(t) ?? '';
+  if(c.fuellSource==='oben') { x.fuell=tkCompInheritedFill(t) ?? ''; x.fuellUnit='l'; }
+  return x;
 }
 function tkCompExportBlocked(t=state.tk) {
   const c=t.c;
   return c.typ==='trocken' && t.d.vertraulich && !t.d.freigabe &&
-    (c.priceFromOwn || c.fluidTyp==='konzentrat' && c.konzWeg==='prozent' && c.pctSource==='oben');
+    (c.priceFromOwn || tkCompUsesPercent(c) && (c.pctSource==='oben' || c.fuellSource==='oben' && tkCompInheritedFill(t)!==null));
 }
-function tkCompCanExport(t=state.tk) { return t.c.freigabe && !tkCompExportBlocked(t); }
+function tkCompExportReady(t=state.tk,model=null) {
+  if(!t.wettbewerb || tkCompExportBlocked(t) || !tkCompTitle(t.c)) return false;
+  const m=model || tkCalcCompetition(t.c);
+  return m.proTuch !== null && !Object.keys(m.err).length;
+}
+function tkCompCanExport(t=state.tk,m=null) { return !t.c.exportAus && tkCompExportReady(t,m); }
 function tkCompCopyPrice(t=state.tk) {
   const c=t.c, d=t.d;
   return t.vergleich && c.rollSource==='own' && c.ownSetId && c.ownSetId===d.setId &&
@@ -776,6 +793,8 @@ function tkCompetitionCard() {
           ${c.konzWeg === 'ml' ? tkField('c.konzMl','ml Konzentrat je Befüllung','') : `
             ${tkCompPercentFields(c)}
             ${tkFillField('c')}
+            <p class="tk-hint" id="tkCInheritedFill"></p>
+            <button type="button" class="tk-pricehint" data-action="tk-copy-own-fill" hidden>Füllmenge von oben übernehmen</button>
             <p class="tk-hint">Nur zur Kostenrechnung. Steht die Konzentration nicht in Vol.-% fest, verwende stattdessen die tatsächliche Konzentratmenge in ml.</p>`}
         ` : ''}
       ` : ''}
@@ -783,8 +802,8 @@ function tkCompetitionCard() {
       <div class="tk-big"><span>Wettbewerber · Netto pro Tuch</span><strong id="tkCBig">–</strong><small id="tkCNutz"></small></div>
       <ul class="tk-steps" id="tkCSteps"></ul>
       <p class="tk-warn" id="tkCOpen"></p>
-      <label class="tk-check"><input type="checkbox" data-tk-check="c.freigabe" ${c.freigabe ? 'checked' : ''}> Wettbewerbsdaten in PDF und Excel übernehmen</label>
-      <p class="tk-hint">Standardmäßig nur für deine interne Rechnung. Die Liste ist eine Produktauswahl, keine Aussage zur Wirksamkeit oder Kompatibilität. Preise bitte für das gewählte Gebinde eingeben.</p>` : ''}
+      <label class="tk-check"><input type="checkbox" data-tk-check="c.exportAus" disabled> Wettbewerbsdaten in PDF und Excel übernehmen</label>
+      <p class="tk-hint">Bei vollständiger Kalkulation vorausgewählt und abwählbar. Die Liste ist eine Produktauswahl, keine Aussage zur Wirksamkeit oder Kompatibilität. Preise bitte für das gewählte Gebinde eingeben.</p>` : ''}
   </section>`;
 }
 function tkCompetitionReport(c, m) {
@@ -828,6 +847,7 @@ function tkLoad() {
   try {
     const old=JSON.parse(sessionStorage.getItem('tkCalc3') || 'null')?.c;
     if(old && !old.pctSource && old.prozent) state.tk.c.pctSource='eigen';
+    if(old && !old.fuellSource && tkFillLitres(old)>0) state.tk.c.fuellSource='eigen';
   } catch {}
   state.tk.volumeInput=true;
   if(migrate) tkSave();
@@ -948,7 +968,7 @@ function tkReportModel() {
   if (t.beispiel) notes.push('Beispielrechnung mit angenommenen Werten – kein Kundenvergleich.');
   if (t.wettbewerb && tkCompCanExport(t) && tkCompTitle(t.c)) {
     const m = tkCalcCompetition();
-    if (m.proTuch !== null && !Object.keys(m.err).length) sections.push(...tkCompetitionReport(t.c, m));
+    if (m.proTuch !== null && !Object.keys(m.err).length) sections.push(...tkCompetitionReport(tkCompEffective(t.c), m));
   }
   sections.push({ title:'Hinweise', list: notes });
   return { title: t.beispiel ? 'Materialkosten pro Tuch – Beispielrechnung' : 'Materialkosten pro Tuch', sections };
@@ -1095,8 +1115,14 @@ function tkUpdateResult() {
     set('tkDOpen', d.open.length ? 'Noch offen: ' + d.open.join(' · ') : '');
   }
   if (c) {
-    const consent = document.querySelector('[data-tk-check="c.freigabe"]');
-    if (consent) { consent.checked = tkCompCanExport(t); consent.disabled=tkCompExportBlocked(t); }
+    const consent = document.querySelector('[data-tk-check="c.exportAus"]');
+    const ready=tkCompExportReady(t,c);
+    if (consent) { consent.checked = ready && !t.c.exportAus; consent.disabled=!ready; }
+    const fill=tkCompInheritedFill(t), fillInput=document.querySelector('[data-tk="c.fuell"]');
+    if(fillInput && t.c.fuellSource==='oben' && document.activeElement!==fillInput) fillInput.value=fill===null?'':tkLitres(fill);
+    set('tkCInheritedFill', t.c.fuellSource==='oben' && fill!==null ? 'Von oben übernommen. Bei Bedarf hier ändern; nur für die Kostenrechnung.' : '');
+    const copyFill=document.querySelector('[data-action="tk-copy-own-fill"]');
+    if(copyFill) copyFill.hidden=fill===null||t.c.fuellSource==='oben';
     const inherited=tkCompInheritedPct(t);
     set('tkCInheritedPct', inherited===null ? 'Oben eine Konzentration auswählen oder hier einen eigenen Wert wählen.'
       : tkNumFmt(inherited)+' % von oben · nur zur Kostenberechnung');
@@ -1107,8 +1133,8 @@ function tkUpdateResult() {
     const ul = document.getElementById('tkCSteps'); if (ul) ul.innerHTML = c.steps.map(x => '<li>' + escapeHtml(x) + '</li>').join('');
     let open = c.open?.length ? 'Noch offen: ' + c.open.join(' · ') : '';
     if (tkCompExportBlocked(t)) open += (open ? ' · ' : '') + 'Übernommene vertrauliche Werte bleiben ohne Freigabe oben vom Export ausgeschlossen.';
-    if (t.c.freigabe && (!tkCompTitle(t.c) || c.proTuch === null || Object.keys(c.err).length)) {
-      open += (open ? ' · ' : '') + 'Für den Export bitte den Produktnamen und gültige Kalkulationswerte eingeben.';
+    if (!ready && !tkCompExportBlocked(t) && c.proTuch!==null && !tkCompTitle(t.c)) {
+      open += (open ? ' · ' : '') + 'Für den Export bitte das Produkt auswählen oder benennen.';
     }
     set('tkCOpen', open);
   }
@@ -1162,6 +1188,7 @@ function tuecherBind() {
     } else {
       if (k) state.tk[k][f] = val; else state.tk[f] = val;
       if(path==='c.preis') state.tk.c.priceFromOwn=false;
+      if(path==='c.fuell') { state.tk.c.fuellSource='eigen'; state.tk.c.fuellUnit='l'; }
       if(k==='d' && state.tk.c.pctSource==='oben' && ['prozent','konzWeg','fluidTyp','vertraulich','freigabe'].includes(f)) state.tk.c.freigabe=false;
       if (path === 'd.prozent' && tkFixedFill(state.tk.d)) state.tk.d.konzWeg = 'prozent';
       if (path === 'c.hersteller') {
@@ -1194,7 +1221,7 @@ function tuecherBind() {
     if(isFill) {
       const show=()=>{const v=tkNum(el.value.replace(/\s*l$/i,'')); if(v!==null&&Number.isFinite(v)&&v>0) el.value=tkLitres(v);};
       show();
-      el.addEventListener('focus',()=>{el.value=el.value.replace(/\s*l$/i,'');});
+      el.addEventListener('focus',()=>{el.value=el.value.replace(/\s*l$/i,''); el.select();});
       el.addEventListener('blur',show);
       return;
     }
@@ -1257,7 +1284,14 @@ function tuecherBind() {
   document.querySelectorAll('[data-tk-competitor-prod]').forEach(el => el.addEventListener('change', () => {
     tkCompetitionSelectUpdate(el.dataset.tkCompetitorProd, 'product', el.value); tkSave(); keep();
   }));
-  document.querySelectorAll('[data-tk-check]').forEach(el => el.addEventListener('change', () => { setPath(el.dataset.tkCheck, el.checked); keep(); }));
+  $('[data-action="tk-copy-own-fill"]')?.addEventListener('click',()=>{
+    if(tkCompInheritedFill()===null)return;
+    const c=state.tk.c; c.fuellSource='oben'; tkSave(); keep();
+  });
+  document.querySelectorAll('[data-tk-check]').forEach(el => el.addEventListener('change', () => {
+    const path=el.dataset.tkCheck;
+    setPath(path,path==='c.exportAus' ? !el.checked : el.checked); keep();
+  }));
   document.querySelectorAll('[data-tk-useprice]').forEach(b => b.addEventListener('click', () => { setPath(b.dataset.tkUseprice, b.dataset.val); keep(); }));
   for (const [action,side] of [['tk-wechseln','w'],['tk-dry-wechseln','d']]) {
     const selector=`[data-action="${action}"]`;
