@@ -348,6 +348,10 @@ async function tkDownloadPdf() {
           if(e.row.index%2===0 && sec.rows) e.cell.styles.fillColor=[247,250,252];
           if(e.column.index===0 && sec.rows) e.cell.styles.textColor=muted;
           if(sec.rows && ['System','Einwirkzeit zum Wirkspektrum'].includes(e.row.raw[0]) && e.cell.raw!=='–') e.cell.styles.fontStyle='bold';
+          if(sec.rows && ['Flüssigkeit · Gebinde/Preis','Trockenrolle / Set · Preis'].includes(e.row.raw[0]) && e.cell.raw) {
+            e.cell.styles.fillColor=[234,242,248];
+            if(e.column.index===0) e.cell.styles.fontStyle='bold';
+          }
           if(e.column.index>0 && tkIsPriceCell(e.cell.raw)) {
             e.cell.styles.halign='right';
             if(tkIsUnitPrice(e.row.raw[0], e.cell.raw)) {
@@ -997,7 +1001,8 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
   }
   if(!t.c.exportAus && (forExcel ? tkCompExportReady(t) : tkCompPdfEligible(t))) {
     const x=tkCompEffective(t.c), dry=x.typ==='trocken';
-    const report={...x,fluidName:dry?'Wettbewerbskonzentrat':''};
+    const report={...x,fluidName:dry?'Wettbewerbskonzentrat':'',
+      rollLabel:dry && x.rollSource==='own' ? tkSetProdukte().find(p=>p.id===x.ownSetId)?.name : 'Trockenrolle / Set (Wettbewerb)'};
     entry(report,tkCalcCompetition(),tkCompHeader(x),
       dry?'Wettbewerbsvergleich · selbst getränkt':'Wettbewerbsvergleich · gebrauchsfertig',
       tkUnknownUse,dry);
@@ -1026,7 +1031,7 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
         }),
         row('Nettopreis Flüssigkeitsgebinde',c=>c.dry&&c.x.fluidTyp!=='kosten'?val(tkValidators(c.x,{}).money('fPreis'),tkMoney):'–')
       ] : [row('Flüssigkeit · Gebinde/Preis',c=>{
-        if(!c.dry)return '–';
+        if(!c.dry)return '';
         const v=tkValidators(c.x,{}), size=v.pos('fInhalt'), price=v.money('fPreis');
         const parts=[short(c.x.fluidName,80)];
         if(c.x.fluidTyp==='kosten') {
@@ -1037,6 +1042,11 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
         }
         return parts.filter(Boolean).join(' · ')||'–';
       })]),
+      row(forExcel?'Trockenrolle / Set':'Trockenrolle / Set · Preis',c=>{
+        if(!c.dry)return '';
+        const roll=short(c.x.rollLabel||c.x.titel,80)||'Trockenrolle / Set';
+        return forExcel?roll:[roll,priceCell(c.m.preis)].join(' · ');
+      }),
       row('Konzentration (Kalkulation)',c=>{
         if(!c.dry||c.x.fluidTyp!=='konzentrat')return '–';
         return c.x.konzWeg==='ml'?'Direkt in ml':val(tkConcentration(c.x),v=>tkNumFmt(v)+' %');
@@ -1047,7 +1057,7 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
       row('Einwirkzeit zum Wirkspektrum',c=>c.use.time),
       row('Tuchmaße',c=>tkWipeDimensions(c.x)||'–'),
       row('Tücher je Packung / Set',c=>val(c.m.stueck,String)),
-      row('Nettopreis Packung / Rolle / Set',c=>priceCell(c.m.preis))
+      row(dry&&!forExcel?'Nettopreis gebrauchsfertige Packung':'Nettopreis Packung / Rolle / Set',c=>dry&&!forExcel&&c.dry?'':priceCell(c.m.preis))
     );
     if(dry) {
       rows.push(
@@ -1063,7 +1073,7 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
     sections.push({title:'Vergleich: Einsatz und Nettomaterialkosten',cols:['',...cols.map(c=>c.label)],rows});
   }
   const notes=['Alle Preise zzgl. MwSt.',tkUseNote,tkCostNote,'Stückpreis = Materialkosten (Packungspreis bzw. Rolle/Set + Flüssigkeit + ggf. Spender) ÷ Tuchzahl.'];
-  if(cols.some(c=>c.dry))notes.push('Gleiche Konzentration bedeutet nicht gleiche Wirkung. Eignung der Kombination nach Herstellerangaben und Hygieneplan prüfen.');
+  if(cols.some(c=>c.dry))notes.push('Zum Selbsttränken sind Trockenrolle bzw. Set und Flüssigkeit getrennte Kaufpositionen.','Gleiche Konzentration bedeutet nicht gleiche Wirkung. Eignung der Kombination nach Herstellerangaben und Hygieneplan prüfen.');
   if(pricesMissing)notes.push('Bitte fehlende Preise nachtragen. Ohne vollständige Angaben wird kein Nettopreis pro Tuch ausgewiesen.');
   if(!cols.length)notes.push('Keine Produktdaten für den Export verfügbar.');
   if(t.beispiel)notes.push('Beispielrechnung mit angenommenen Werten, kein Kundenvergleich.');
