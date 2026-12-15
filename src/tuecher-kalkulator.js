@@ -439,6 +439,8 @@ async function tkDownloadPdf() {
       if(sec.haccp) {
         y+=4.5;
         doc.text('HACCP: Produktinformation und Hygieneplan beachten. Keine pauschale Freigabe für Lebensmittelkontakt.',mx,y);
+        if(sec.optisal){y+=4.5;doc.text('Bei OPTISAL PLUS beziehen sich HACCP und VAH auf das Konzentrat, nicht auf das Tuchsystem.',mx,y);}
+
       }
       y+=7;
     }
@@ -1041,7 +1043,10 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
   }
   if(t.vergleich&&keep(t.d)) {
     const x=tkDryInput(t.d);
-    entry(x,tkCalcD(),x.titel||'Trockentuch-System','Selbst getränkt',tkLiquidUse(x),true);
+    const roll=short(x.titel,58)||'Trockentuch-System';
+    const fluid=short(x.fluidName,58);
+    const header=fluid ? 'Tücher: '+roll+'\n'+(x.fluidTyp==='konzentrat'?'Konzentrat: ':'Flüssigkeit: ')+fluid : roll;
+    entry(x,tkCalcD(),header,'Selbst getränkt',tkLiquidUse(x),true);
   }
   if(!t.c.exportAus && (forExcel ? (tkCompExportReady(t)||Boolean(tkCompExcelPlan(t))) : tkCompPdfEligible(t))) {
     const x=tkCompEffective(t.c), dry=x.typ==='trocken';
@@ -1132,18 +1137,21 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
   // Product-specific claims: DE PIF 100047, 100042 and Dr. Schumacher 2026 catalogue p. 54.
   const sensitive=new Set(['descosept-sensitive-wipes','descosept-sensitive-wipes-xl']);
   const alcoholFree=new Set(['cleanisept-wipes','cleanisept-wipes-maxi']);
-  const haccp=c=>!c.dry && (sensitive.has(c.x.produktId)||c.x.produktId==='cleanisept-wipes-maxi');
+  // OPTISAL PLUS: HACCP scope and VAH listing refer to the selected concentrate, not the dry roll.
+  const optisal=c=>c.dry && c.x.fluidId==='optisal-plus';
+  const haccp=c=>optisal(c)||!c.dry&&(sensitive.has(c.x.produktId)||c.x.produktId==='cleanisept-wipes-maxi');
   const checklist=!forExcel && cols.length>1 ? {
     title:'Produktstärken im Vergleich',checklist:true,
     haccp:cols.some(haccp),
+    optisal:cols.some(optisal),
     cols:['Merkmal',...cols.map(c=>c.label)],
     rows:[
       ['Gebrauchsfertig: kein Anmischen und Befüllen',...cols.map(c=>c.dry?'':'yes')],
       ['Rolle / Set und Flüssigkeit getrennt wählbar',...cols.map(c=>c.dry?'yes':'')],
       ['Für geeignete patientennahe Flächen',...cols.map(c=>!c.dry && sensitive.has(c.x.produktId)?'yes':'')],
       ['Alkoholfreie Formulierung',...cols.map(c=>!c.dry && alcoholFree.has(c.x.produktId)?'yes':'')],
-      ['HACCP-Hinweis in der Produktinformation',...cols.map(c=>haccp(c)?'yes':'')],
-      ['VAH-gelistet laut Hersteller',...cols.map(c=>!c.dry && (sensitive.has(c.x.produktId)||alcoholFree.has(c.x.produktId))?'yes':'')],
+      ['HACCP',...cols.map(c=>haccp(c)?'yes':'')],
+      ['VAH-gelistet laut Hersteller',...cols.map(c=>optisal(c)||!c.dry&&(sensitive.has(c.x.produktId)||alcoholFree.has(c.x.produktId))?'yes':'')],
 
       ...spectrumRows.map(([name,pattern])=>[name,...cols.map(c=>pattern.test(c.use.spectrum)?'yes':'')])
     ].filter(row=>row.slice(1).includes('yes'))
