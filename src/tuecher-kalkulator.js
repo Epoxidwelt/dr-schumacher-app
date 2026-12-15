@@ -537,6 +537,7 @@ function tuecherScreen() {
       ${t.vergleich ? tkUseHtml('w', 'wirkung') : ''}
       <details class="tk-more"><summary>Weitere Angaben (optional)</summary>${tkVertraulichHtml('w')}</details>
     </section>
+    ${tkExtraCards(t)}
     <section class="advisor-card">
       <p class="tk-label">Trockentuch-System vergleichen?</p>${tkSeg('vergleich', [[false, 'Nein'], [true, 'Ja']])}
       <p class="tk-label">Verworfene Tücher berücksichtigen?</p>${tkSeg('verwurf', [[false, 'Nein'], [true, 'Ja']])}
@@ -579,7 +580,6 @@ function tuecherScreen() {
       ${tkUseHtml('d', 'wirkung')}
       <details class="tk-more"><summary>Weitere Angaben (optional)</summary>${tkVertraulichHtml('d')}</details>
     </section>` : ''}
-    ${tkExtraCards(t)}
     ${tkCompetitionCard()}
     <section class="advisor-card"><h2>Kunden-Export</h2>
       ${tkField('klinik', 'Klinik / Einrichtung (optional)', '', {text:true, wide:true})}
