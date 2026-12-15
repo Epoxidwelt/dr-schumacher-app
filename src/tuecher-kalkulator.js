@@ -27,7 +27,7 @@ function tkUse(side) {
     time:'2 Min. bei niedriger, 3 Min. bei hoher Belastung.'
   };
   if (side === 'd' && tkOptisal(t.d)) {
-    const d = t.d, pr = d.konzWeg === 'prozent' ? tkNum(d.prozent) : null;
+    const d = tkDryInput(t.d), pr = d.konzWeg === 'prozent' ? tkNum(d.prozent) : null;
     return {
       use:'Alkoholfreie Flächendesinfektion für planbare Einsätze auf geeigneten größeren oder alkoholempfindlichen Flächen, z. B. Schrankfronten. Fußböden nur bei passendem Belag und Hygieneplan.',
       spectrum:'Begrenzt viruzid PLUS (EN 14476), bei passender Konzentration und Einwirkzeit',
@@ -41,6 +41,68 @@ function tkUseHtml(side, part) {
   return part === 'einsatz'
     ? '<p class="tk-hint"><strong>Einsatz und Vorteil:</strong> '+escapeHtml(x.use)+'</p>'
     : '<div class="tk-hint" id="tkUse-'+side+'"><strong>'+escapeHtml(x.spectrum)+'</strong><br>'+escapeHtml(x.time)+'</div>';
+}
+function tkFixedFill(d) {
+  return d.setId === 'one-system-plus' && tkOptisal(d);
+}
+function tkDryInput(s) {
+  return tkFixedFill(s) ? {...s, fuell:'3', fuellUnit:'l', volBezug:'ja',
+    prozent:s.konzWeg === 'ml' ? '' : s.prozent, konzWeg:'prozent'} : s;
+}
+function tkExcelScenario() {
+  const t = state.tk, d = t.d;
+  if (!t.vergleich || !tkFixedFill(d) || d.vertraulich && !d.freigabe) return null;
+  const model = tkCalcD();
+  const v = tkValidators(d, {});
+  const p = v.money('fPreis'), n = v.pos('fInhalt');
+  if (model.preis === null || model.spender === null || model.stueck === null || p === null || n === null) return null;
+  const pr = tkNum(tkDryInput(d).prozent);
+  return { set:model.preis + model.spender, count:model.stueck, price:p, volume:n * (d.fInhaltUnit === 'l' ? 1000 : 1),
+    selected:[1,2].includes(pr) ? pr : null };
+}
+function tkExcelScenarioSheet(XLSX, calc) {
+  const pct = calc.selected, ml = pct === null ? '' : 30 * pct;
+  const fluid = ml === '' ? '' : ml * calc.price / calc.volume;
+  const amount = fluid === '' ? '' : calc.set + fluid;
+  const cell = (f, v, z) => ({t:typeof v === 'number' ? 'n' : 's',f,v,z});
+  const valid = 'OR(B3="1 %",B3="2 %")';
+  const sheet = XLSX.utils.aoa_to_sheet([
+    ['ONE SYSTEM PLUS mit OPTISAL PLUS'],
+    ['Begrenzt viruzid PLUS · Kostenrechnung, keine Anwendungsempfehlung.'],
+    ['Konzentration auswählen',pct === null ? '' : pct + ' %'],
+    ['Einwirkzeit (Minuten)',cell('IF(B3="1 %",60,IF(B3="2 %",30,""))',pct === null ? '' : pct === 1 ? 60 : 30,'0')],
+    ['Fertige Lösung je Befüllung (ml)',3000],
+    ['Konzentrat je Befüllung (ml)',cell('IF(B3="1 %",B5/100,IF(B3="2 %",B5/50,""))',ml,'0.##')],
+    ['Nettopreis Konzentratgebinde (€)',calc.price],
+    ['Inhalt Konzentratgebinde (ml)',calc.volume],
+    ['Kosten Konzentrat je Befüllung (€)',cell('IF('+valid+',B6*B7/B8,"")',fluid,'0.00##')],
+    ['Preis Rolle / Set inkl. ggf. Spender (€)',calc.set],
+    ['Nettomaterialkosten je Befüllung (€)',cell('IF('+valid+',B9+B10,"")',amount,'0.00##')],
+    ['Tücher je Rolle / Set (nominal)',calc.count],
+    ['Netto pro Tuch (ct, ohne Verwurf)',cell('IF('+valid+',B11/B12*100,"")',amount === '' ? '' : amount/calc.count*100,'0.00')],
+    ['Wasseranteil rechnerisch (ml)',cell('IF('+valid+',B5-B6,"")',ml === '' ? '' : 3000-ml,'0.##')],
+    [],
+    ['Dieses Blatt rechnet neu. Die Kalkulation im ersten Blatt bleibt der ursprüngliche Export.'],
+    ['Nur Materialkosten, ohne Personalaufwand. Es gelten Produktinformation und Hygieneplan.']
+  ]);
+  sheet['!cols'] = [{wch:66},{wch:30}];
+  return sheet;
+}
+function tkWriteScenarioWorkbook(XLSX, book, filename) {
+  // SheetJS Community Edition schreibt keine Datenvalidierung: ergänze sie im exportierten OOXML.
+  const raw = XLSX.write(book,{type:'array',bookType:'xlsx'});
+  const zip = XLSX.CFB.read(new Uint8Array(raw),{type:'array'});
+  const path = XLSX.CFB.find(zip,'/xl/worksheets/sheet2.xml');
+  if (!path) throw new Error('Das Rechenblatt konnte nicht gefunden werden.');
+  const xml = new TextDecoder().decode(path.content);
+  const validation = '<dataValidations count="1"><dataValidation type="list" allowBlank="1" showErrorMessage="1" errorStyle="stop" sqref="B3"><formula1>"1 %,2 %"</formula1></dataValidation></dataValidations>';
+  const content = new TextEncoder().encode(xml.replace('</sheetData>','</sheetData>'+validation));
+  path.content = content; path.size = content.length;
+  const result = XLSX.CFB.write(zip,{type:'array',fileType:'zip',compression:true});
+  const url = URL.createObjectURL(new Blob([result],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  const link = document.createElement('a');
+  link.href = url; link.download = filename; document.body.appendChild(link);
+  link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 let tkXlsxLoader;
 function tkLoadXlsx() {
@@ -66,6 +128,7 @@ function tkXlsxValue(label, value) {
 async function tkDownloadExcel(button) {
   // Gleiche freigegebene Daten wie in der PDF-Vorschau; keine versteckten Tabellen.
   const model = tkReportModel();
+  const scenario = tkExcelScenario();
   button.disabled = true;
   try {
     const XLSX = await tkLoadXlsx();
@@ -80,7 +143,11 @@ async function tkDownloadExcel(button) {
     sheet['!cols'] = [{wch:66},{wch:54},{wch:54}];
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, sheet, 'Tücher-Kalkulation');
-    XLSX.writeFile(book, tkFilename().replace(/\.pdf$/, '.xlsx'));
+    const filename = tkFilename().replace(/\.pdf$/, '.xlsx');
+    if (scenario) {
+      XLSX.utils.book_append_sheet(book, tkExcelScenarioSheet(XLSX,scenario), 'Konzentration wählen');
+      tkWriteScenarioWorkbook(XLSX, book, filename);
+    } else XLSX.writeFile(book, filename);
   } catch (error) {
     alert('Excel-Download nicht möglich. Bitte lade die App online neu und versuche es erneut.');
   } finally { button.disabled = false; }
@@ -229,7 +296,8 @@ function tkLoad() {
   try { const r = sessionStorage.getItem('tkCalc3'); const d = tkDefault(); if (r) { const o = JSON.parse(r); state.tk = {...d, ...o, c:{...d.c, ...o.c}, w:{...d.w, ...o.w}, d:{...d.d, ...o.d, fluidSize:o.d?.fluidSize || '', setSize:o.d?.setSize || ''}}; } else state.tk = d; }
   catch (e) { state.tk = tkDefault(); }
 }
-function tkCalcD(s = state.tk.d) {
+function tkCalcD(input = state.tk.d) {
+  const s = tkDryInput(input);
   const err = {}; const steps = []; const open = []; const V = tkValidators(s, err);
   const preis = V.money('preis'); const stueck = V.count('stueck');
   if (preis === null && !err.preis) open.push('Preis der Rolle bzw. des Sets');
@@ -302,6 +370,7 @@ function tkReportModel() {
     const s = t.d; const r = [['Rolle / Set', s.titel.trim() || 'nicht angegeben'], ['Tücher je Rolle/Set', d.stueck !== null ? String(d.stueck) : 'unbekannt'], ['Nettopreis Rolle/Set', d.preis !== null ? tkMoney(d.preis) : 'nicht angegeben']];
     r.push(['Einwegspender', s.spenderInkl === 'ja' ? 'im Preis enthalten' : s.spenderInkl === 'nein' ? (d.spender !== null ? tkMoney(d.spender) + ' zusätzlich' : 'Preis nicht angegeben') : 'nicht angegeben']);
     r.push(['Flüssigkeit', [s.fluidName.trim() || 'nicht angegeben', s.fluidTyp === 'konzentrat' ? '(Konzentrat)' : s.fluidTyp === 'rtu' ? '(gebrauchsfertig)' : ''].filter(Boolean).join(' ')]);
+    if (tkFixedFill(s) && d.mlKonz !== null) r.push(['Fertige Lösung je Befüllung', '3,0 L']);
     if (d.mlKonz !== null) r.push([s.fluidTyp === 'konzentrat' ? 'Konzentrat je Befüllung' : 'Flüssigkeit je Befüllung', tkNumFmt(d.mlKonz) + ' ml']);
     r.push(['Flüssigkeitskosten je Befüllung', d.fluid !== null ? tkMoney4(d.fluid) : 'nicht berechenbar']);
     r.push(['Kosten je Befüllung', d.befuellung !== null ? tkMoney4(d.befuellung) : 'nicht berechenbar']);
@@ -347,6 +416,9 @@ function tkReportModel() {
 }
 function tuecherScreen() {
   if (!state.tk) tkLoad();
+  if (tkFixedFill(state.tk.d) && state.tk.d.konzWeg === 'ml') {
+    state.tk.d.konzWeg = 'prozent'; state.tk.d.prozent = ''; tkSave();
+  }
   const t = state.tk; const w = t.w; const s = t.d;
   const wp = PRODUCTS.find(x => x.id === w.produktId);
   const wList = tkListPrice(wp, w.size);
@@ -356,6 +428,7 @@ function tuecherScreen() {
   const setList = tkListPrice(setP, setSize);
   const fluP = PRODUCTS.find(x => x.id === s.fluidId);
   const ownFluidSizes = tkVolSizes(fluP);
+  const fixedFill = tkFixedFill(s);
   const priceHint = (n, target) => n ? `<button type="button" class="tk-pricehint" data-tk-useprice="${target}" data-val="${n.toFixed(2).replace('.', ',')}">Preisliste ${escapeHtml(state.priceList || '')}: ${tkMoney(n)} übernehmen</button>` : '';
   return `<main class="page advisor-page tk-page">
     <div class="section-heading"><div><span class="eyebrow">Tücher-Kalkulator</span><h1>Netto pro Tuch</h1><p>Reine Materialkosten, ohne Personalaufwand. Werte bleiben nur in dieser Sitzung.</p></div></div>
@@ -398,7 +471,10 @@ function tuecherScreen() {
       ${s.fluidTyp ? `<div class="tk-row">${tkField('d.fPreis', s.fluidTyp === 'konzentrat' ? 'Nettopreis Konzentratgebinde €' : 'Nettopreis Gebinde €', 'z. B. 10,00')}<div></div></div>
         ${s.fluidSize ? `<p class="tk-hint">Gebindeinhalt: ${escapeHtml(s.fluidSize)}</p>` : tkUnitField('d.fInhalt', 'd.fInhaltUnit', 'Inhalt des Gebindes', 'z. B. 1')}
         ${s.fluidSize ? priceHint(tkListPrice(fluP, s.fluidSize), 'd.fPreis') : ''}` : ''}
-      ${s.fluidTyp === 'konzentrat' ? `
+      ${fixedFill ? `
+        <p class="tk-label">Konzentration für begrenzt viruzid PLUS</p>${tkSeg('d.prozent', [['1', '1 % · 60 Min.'], ['2', '2 % · 30 Min.']])}
+        <p class="tk-hint">3 Liter fertige Lösung je Befüllung sind hinterlegt. Die benötigte Menge Konzentrat wird automatisch berechnet.</p>
+      ` : s.fluidTyp === 'konzentrat' ? `
         <p class="tk-label">Rechenweg Konzentrat</p>${tkSeg('d.konzWeg', [['prozent', 'über Füllmenge und %'], ['ml', 'ml Konzentrat direkt']])}
         ${s.konzWeg === 'ml' ? tkField('d.konzMl', 'Tatsächlich verwendete ml Konzentrat je Befüllung', 'z. B. 30') : `
           ${tkUnitField('d.fuell', 'd.fuellUnit', 'Füllmenge der fertigen Lösung', 'z. B. 3')}
@@ -479,6 +555,7 @@ function tuecherBind() {
       state.tk.c = {...tkCompetitionDefault(), typ:val, hersteller:companyId ? '' : hersteller, titel:productId ? '' : titel};
     } else {
       if (k) state.tk[k][f] = val; else state.tk[f] = val;
+      if (path === 'd.prozent' && tkFixedFill(state.tk.d)) state.tk.d.konzWeg = 'prozent';
       if (path === 'c.hersteller') {
         state.tk.c.companyId = ''; state.tk.c.productId = '';
         const select = $('[data-tk-competitor-company="primary"]'); if (select) select.value = '';
