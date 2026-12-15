@@ -295,7 +295,7 @@ function tkReportModel() {
   const dName = d ? [t.d.titel.trim() || 'Trockentuch-System', t.d.fluidName.trim() ? 'mit ' + t.d.fluidName.trim() : ''].filter(Boolean).join(' ') : '';
   const wRows = () => {
     const r = [['Artikel', wName], ['Tücher je ' + tkGebindeW(), w.stueck !== null ? String(w.stueck) : 'unbekannt'], ['Nettopreis je ' + tkGebindeW(), w.preis !== null ? tkMoney(w.preis) : 'nicht angegeben'], ['Netto pro Tuch', w.proTuch !== null ? tkCents(w.proTuch) : 'nicht berechenbar']];
-    if (t.verwurf) r.push(['Verworfene Tücher je ' + tkGebindeW(), w.verworfen !== null ? String(w.verworfen) : 'nicht erfasst'], ['Netto pro nutzbarem Tuch', w.proNutzbar !== null ? tkMoney4(w.proNutzbar) : 'nicht berechenbar']);
+    if (t.verwurf) r.push(['Verworfene Tücher je ' + tkGebindeW(), w.verworfen !== null ? String(w.verworfen) : 'nicht erfasst'], ['Netto pro nutzbarem Tuch', w.proNutzbar !== null ? tkCents(w.proNutzbar) : 'nicht berechenbar']);
     return r;
   };
   const dRows = () => {
@@ -306,7 +306,7 @@ function tkReportModel() {
     r.push(['Flüssigkeitskosten je Befüllung', d.fluid !== null ? tkMoney4(d.fluid) : 'nicht berechenbar']);
     r.push(['Kosten je Befüllung', d.befuellung !== null ? tkMoney4(d.befuellung) : 'nicht berechenbar']);
     r.push(['Netto pro Tuch', d.proTuch !== null ? tkCents(d.proTuch) : 'nicht berechenbar']);
-    if (t.verwurf) r.push(['Verworfene Tücher je Rolle/Set', d.verworfen !== null ? String(d.verworfen) : 'nicht erfasst'], ['Netto pro nutzbarem Tuch', d.proNutzbar !== null ? tkMoney4(d.proNutzbar) : 'nicht berechenbar']);
+    if (t.verwurf) r.push(['Verworfene Tücher je Rolle/Set', d.verworfen !== null ? String(d.verworfen) : 'nicht erfasst'], ['Netto pro nutzbarem Tuch', d.proNutzbar !== null ? tkCents(d.proNutzbar) : 'nicht berechenbar']);
     return r;
   };
   const notes = [];
@@ -321,7 +321,7 @@ function tkReportModel() {
       ['Nettopreis je Gebinde/Befüllung', a[2][1], d.befuellung !== null ? tkMoney4(d.befuellung) + ' je Befüllung' : 'nicht berechenbar'],
       ['Netto pro Tuch', a[3][1], d.proTuch !== null ? tkCents(d.proTuch) : 'nicht berechenbar']
     ];
-    if (t.verwurf) cmp.push(['Netto pro nutzbarem Tuch', w.proNutzbar !== null ? tkMoney4(w.proNutzbar) : 'nicht erfasst', d.proNutzbar !== null ? tkMoney4(d.proNutzbar) : 'nicht erfasst']);
+    if (t.verwurf) cmp.push(['Netto pro nutzbarem Tuch', w.proNutzbar !== null ? tkCents(w.proNutzbar) : 'nicht erfasst', d.proNutzbar !== null ? tkCents(d.proNutzbar) : 'nicht erfasst']);
     cmp.push(['Wirkspektrum', wUse.spectrum, dUse.spectrum], ['Einwirkzeit', wUse.time, dUse.time]);
     sections.push({ title:'Gegenüberstellung – reine Materialkosten, ohne Personalaufwand', cols:['', 'Vorgetränkt', 'Selbst getränkt'], rows: cmp });
     sections.push({ title:'Vorgetränkte Tücher', rows: a.slice(1) });
@@ -442,10 +442,10 @@ function tkUpdateResult() {
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   set('tkWBig', w.proTuch !== null ? tkCents(w.proTuch) : '–');
   set('tkWStep', w.proTuch !== null ? `${tkMoney(w.preis)} ÷ ${w.stueck} Tücher = ${tkMoney4(w.proTuch)}` : (w.preis === null ? `Nettopreis pro ${tkGebindeW()} eintragen` : ''));
-  set('tkWNutz', w.proNutzbar !== null ? `Pro nutzbarem Tuch: ${tkMoney4(w.proNutzbar)} (${w.nutzbar} nutzbar)` : '');
+  set('tkWNutz', w.proNutzbar !== null ? `Pro nutzbarem Tuch: ${tkCents(w.proNutzbar)} (${w.nutzbar} nutzbar)` : '');
   if (d) {
     set('tkDBig', d.proTuch !== null ? tkCents(d.proTuch) : '–');
-    set('tkDNutz', d.proNutzbar !== null ? `Pro nutzbarem Tuch: ${tkMoney4(d.proNutzbar)} (${d.nutzbar} nutzbar)` : '');
+    set('tkDNutz', d.proNutzbar !== null ? `Pro nutzbarem Tuch: ${tkCents(d.proNutzbar)} (${d.nutzbar} nutzbar)` : '');
     const ul = document.getElementById('tkDSteps'); if (ul) ul.innerHTML = d.steps.map(x => `<li>${escapeHtml(x)}</li>`).join('');
     set('tkDOpen', d.open.length ? 'Noch offen: ' + d.open.join(' · ') : '');
   }
