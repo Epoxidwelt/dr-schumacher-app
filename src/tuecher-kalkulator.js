@@ -17,8 +17,8 @@ function tkApplyFluidSize(s, size) {
 }
 function tkPreisAusListe(p, size) {
   if (!p || !size) return '';
-  const n = tkListPrice(p, size);
-  return n === null ? '' : n.toFixed(2).replace('.', ',');
+  const n=tkNum(state.priceByArt?.[resolveArtNr(p,size)]?.UVP);
+  return Number.isFinite(n) && n>0 ? n.toFixed(2).replace('.',',') : '';
 }
 function tkCents(n) { return (n * 100).toLocaleString('de-DE', {maximumFractionDigits:2}) + ' ct'; }
 function tkOptisal(d) { return d.fluidId === 'optisal-plus' && d.fluidTyp === 'konzentrat'; }
@@ -1054,19 +1054,40 @@ function tkCompetitionCard() {
       <p class="tk-hint">Abwählbar. Fehlende Preise werden im PDF markiert. Sind die übrigen Angaben vollständig, lassen sich die Preise in Excel unter „Werte ändern“ nachtragen. Die Liste belegt keine Wirksamkeit oder Kompatibilität.</p>` : ''}
   </section>`;
 }
+const tkStorageKey='tkCalc3';
+function tkReadDraft() {
+  try { const saved=localStorage.getItem(tkStorageKey); if(saved!==null)return {raw:saved,legacy:false}; } catch {}
+  try { return {raw:sessionStorage.getItem(tkStorageKey),legacy:true}; } catch {}
+  return {raw:null,legacy:false};
+}
+function tkSave() {
+  const serialized=JSON.stringify(state.tk);
+  try {
+    localStorage.setItem(tkStorageKey,serialized);
+    try { sessionStorage.removeItem(tkStorageKey); } catch {}
+  } catch {
+    try { sessionStorage.setItem(tkStorageKey,serialized); } catch {}
+  }
+}
 function tkDefault() {
   return {
     volumeInput:true, klinik:'', anschreibenEinrichtung:'', name:'', absender: state.repName || '', beispiel:false, vergleich:false, verwurf:false, wettbewerb:false, c:tkCompetitionDefault(), rtu1:tkExtraDefault(), rtu2:tkExtraDefault(),
-    w: { wipeDimensions:'', produktId:'descosept-sensitive-wipes', size:'100 Tücher', titel:'DESCOSEPT SENSITIVE WIPES', stueck:'100', preis:'', verworfen:'', vertraulich:false, freigabe:false, wechseln:false },
+    w: { wipeDimensions:'', produktId:'descosept-sensitive-wipes', size:'100 Tücher', titel:'DESCOSEPT SENSITIVE WIPES', stueck:'100', preis:tkPreisAusListe(PRODUCTS.find(x=>x.id==='descosept-sensitive-wipes'),'100 Tücher'), verworfen:'', vertraulich:false, freigabe:false, wechseln:false },
     d: { wipeDimensions:'', setId:'one-system-plus', setSize:'100 Tücher', titel:'ONE SYSTEM PLUS', stueck:'100', preis:'', spenderInkl:'ja', spenderPreis:'', fluidId:'optisal-plus', fluidName:'OPTISAL® PLUS', fluidTyp:'konzentrat', fluidSize:'5 L',
          fPreis:'', fInhalt:'5', fInhaltUnit:'l', fuell:'3', fuellUnit:'l', konzWeg:'prozent', prozent:'', volBezug:'ja', konzMl:'',
          verworfen:'', vertraulich:false, freigabe:false }
   };
 }
 function tkLoad() {
-  let migrate = false;
-  try { const r = sessionStorage.getItem('tkCalc3'); const d = tkDefault(); if (r) { const o = JSON.parse(r); migrate=o.volumeInput!==true; state.tk = {...d, ...o, c:{...d.c, ...o.c}, rtu1:{...d.rtu1,...o.rtu1}, rtu2:{...d.rtu2,...o.rtu2}, w:{...d.w, ...o.w}, d:{...d.d, ...o.d, fluidSize:o.d?.fluidSize || '', setSize:o.d?.setSize || ''}}; } else state.tk = d; }
-  catch (e) { state.tk = tkDefault(); }
+  let migrate=false, saved=null;
+  const {raw,legacy}=tkReadDraft(), d=tkDefault();
+  try { saved=raw ? JSON.parse(raw) : null; } catch {}
+  const o=saved;
+  if(o && typeof o==='object' && !Array.isArray(o)) {
+    migrate=o.volumeInput!==true;
+    state.tk={...d,...o,c:{...d.c,...o.c},rtu1:{...d.rtu1,...o.rtu1},rtu2:{...d.rtu2,...o.rtu2},
+      w:{...d.w,...o.w},d:{...d.d,...o.d,fluidSize:o.d?.fluidSize || '',setSize:o.d?.setSize || ''}};
+  } else state.tk=d;
   for (const x of [state.tk.d,state.tk.c]) {
     if (migrate && !tkFixedFill(x) && x.fluidTyp==='konzentrat' && x.konzWeg==='prozent' && (x.volBezug==='nein' || x.volBezug==='' && x.prozent)) {
       x.konzWeg='ml'; x.konzMl=''; x.freigabe=false;
@@ -1076,12 +1097,12 @@ function tkLoad() {
     x.fuellUnit='l';
   }
   try {
-    const old=JSON.parse(sessionStorage.getItem('tkCalc3') || 'null')?.c;
+    const old=saved?.c;
     if(old && !old.pctSource && old.prozent) state.tk.c.pctSource='eigen';
     if(old && !old.fuellSource && tkFillLitres(old)>0) state.tk.c.fuellSource='eigen';
   } catch {}
   state.tk.volumeInput=true;
-  if(migrate) tkSave();
+  if(migrate || legacy || !saved) tkSave();
 }
 function tkCalcD(input = state.tk.d) {
   const s = tkDryInput(input);
@@ -1272,7 +1293,7 @@ function tuecherScreen() {
   const fixedFill = tkFixedFill(s);
   const priceHint = (n, target) => n ? `<button type="button" class="tk-pricehint" data-tk-useprice="${target}" data-val="${n.toFixed(2).replace('.', ',')}">Preisliste ${escapeHtml(state.priceList || '')}: ${tkMoney(n)} übernehmen</button>` : '';
   return `<main class="page advisor-page tk-page">
-    <div class="section-heading"><div><span class="eyebrow">Tücher-Kalkulator</span><h1>Netto pro Tuch</h1><p>Reine Materialkosten, ohne Personalaufwand. Werte bleiben nur in dieser Sitzung.</p></div></div>
+    <div class="section-heading"><div><span class="eyebrow">Tücher-Kalkulator</span><h1>Netto pro Tuch</h1><p>Reine Materialkosten, ohne Personalaufwand. Eingaben bleiben in diesem Browser gespeichert. Bei einer Neuberechnung startet das Standardprodukt mit hinterlegter UVP.</p></div><button type="button" class="secondary-button" data-action="tk-clear">Neuberechnung</button></div>
     <section class="advisor-card">
       ${tkArticleHeader(w.titel || 'Artikel', [w.size, G].filter(Boolean).join(' · '), 'tk-wechseln', Boolean(w.wechseln), 'tkWEdit', 'tkW')}
       <div id="tkWEdit" ${w.wechseln ? 'class="tk-konz"' : 'hidden'}>${w.wechseln ? `
@@ -1340,7 +1361,7 @@ function tuecherScreen() {
     <section class="advisor-card"><h2>Kunden-Export</h2>
       <label class="tk-check"><input type="checkbox" data-tk-check="beispiel" ${t.beispiel ? 'checked' : ''}> Beispielrechnung (angenommene Werte, kein Kundenvergleich)</label>
       <p class="tk-label">Kundenvorschau</p><p class="tk-hint">${escapeHtml(tkCostNote)}</p><div id="tkPreview"></div>
-      <div class="acq-send-actions"><button type="button" class="primary-button" data-action="tk-pdf">PDF herunterladen</button><button type="button" class="secondary-button" data-action="tk-excel">Excel herunterladen</button><button type="button" class="secondary-button" data-action="tk-clear">Alles löschen</button></div>
+      <div class="acq-send-actions"><button type="button" class="primary-button" data-action="tk-pdf">PDF herunterladen</button><button type="button" class="secondary-button" data-action="tk-excel">Excel herunterladen</button></div>
       <p class="tk-hint">Dateiname: ${tkFilename()}</p>
     </section>
     <section class="advisor-card"><h2>Anschreiben</h2>
@@ -1627,7 +1648,13 @@ function tuecherBind() {
     catch (err) { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (x) {} ta.remove(); }
     btn.textContent = 'Kopiert ✓'; setTimeout(() => { btn.textContent = 'Anschreiben kopieren'; }, 2000);
   });
-  $('[data-action="tk-clear"]')?.addEventListener('click', () => { if (confirm('Alle Eingaben löschen?')) { state.tk = tkDefault(); state.tkOpen = {}; try { sessionStorage.removeItem('tkCalc3'); } catch (e) {} render(); window.scrollTo(0, 0); } });
+  $('[data-action="tk-clear"]')?.addEventListener('click', () => {
+    if(!confirm('Neuberechnung starten? Die aktuelle Kalkulation wird gelöscht.'))return;
+    state.tk=tkDefault(); state.tkOpen={};
+    try { localStorage.removeItem(tkStorageKey); } catch {}
+    try { sessionStorage.removeItem(tkStorageKey); } catch {}
+    tkSave(); render(); window.scrollTo(0,0);
+  });
   tkUpdateResult();
 }
 
