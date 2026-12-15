@@ -961,13 +961,17 @@ function tkCompExportBlocked(t=state.tk) {
     (c.priceFromOwn || tkCompUsesPercent(c) && (c.pctSource==='oben' || c.fuellSource==='oben' && tkCompInheritedFill(t)!==null));
 }
 function tkCompExportReady(t=state.tk,model=null) {
-  if(!t.wettbewerb || tkCompExportBlocked(t) || !tkCompTitle(t.c)) return false;
+  if(!tkCompPdfEligible(t)) return false;
   const m=model || tkCalcCompetition(t.c);
   return m.proTuch !== null && !Object.keys(m.err).length;
 }
-function tkCompCanExport(t=state.tk,m=null) { return !t.c.exportAus && tkCompExportReady(t,m); }
+function tkCompPdfEligible(t=state.tk) {
+  const c=t.c;
+  const selected=c.typ==='trocken' ? c.titel.trim() && c.fluidName.trim() : tkCompTitle(c);
+  return t.wettbewerb && !tkCompExportBlocked(t) && Boolean(selected);
+}
 function tkCompExcelPlan(t=state.tk,model=null) {
-  if(!t.wettbewerb || tkCompExportBlocked(t) || !tkCompTitle(t.c))return null;
+  if(!tkCompPdfEligible(t))return null;
   const actual=model || tkCalcCompetition(t.c);
   if(tkCompExportReady(t,actual))return {missing:[]};
   if(Object.keys(actual.err).length)return null;
@@ -1061,7 +1065,7 @@ function tkCompetitionCard() {
       <ul class="tk-steps" id="tkCSteps"></ul>
       <p class="tk-warn" id="tkCOpen"></p>
       <label class="tk-check"><input type="checkbox" data-tk-check="c.exportAus" disabled> Wettbewerbsdaten in PDF und Excel übernehmen</label>
-      <p class="tk-hint">Abwählbar. Fehlen nur Preise, erscheint der Wettbewerber ausschließlich im Excel-Blatt „Werte ändern“. Die Liste belegt keine Wirksamkeit oder Kompatibilität.</p>` : ''}
+      <p class="tk-hint">Abwählbar. Fehlende Preise werden im PDF markiert. Sind die übrigen Angaben vollständig, lassen sich die Preise in Excel unter „Werte ändern“ nachtragen. Die Liste belegt keine Wirksamkeit oder Kompatibilität.</p>` : ''}
   </section>`;
 }
 function tkDefault() {
@@ -1164,13 +1168,19 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
     const x=tkDryInput(t.d);
     entry(x,tkCalcD(),x.titel||'Trockentuch-System','Selbst getränkt',tkLiquidUse(x),tkDryAdvantage(x),true);
   }
-  if(tkCompCanExport(t)) {
+  if(!t.c.exportAus && (forExcel ? tkCompExportReady(t) : tkCompPdfEligible(t))) {
     const x=tkCompEffective(t.c), dry=x.typ==='trocken';
     entry(x,tkCalcCompetition(),[...new Set([x.hersteller,x.titel||x.fluidName].filter(Boolean))].join(' · '),
       dry?'Wettbewerbsvergleich · selbst getränkt':'Wettbewerbsvergleich · gebrauchsfertig',
       dry?tkLiquidUse(x):tkUnknownUse,dry?'Rolle und Flüssigkeit getrennt kalkuliert.':'Kein Ansetzen oder Befüllen.',dry);
   }
   const val=(value,format)=>value===null||value===undefined?'–':format(value);
+  const pending='Bitte Preis nachtragen';
+  let pricesMissing=false;
+  const priceCell=(value,format=tkMoney)=>{
+    if(!forExcel && value==null){pricesMissing=true;return pending;}
+    return val(value,format);
+  };
   const date=new Date().toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
   const institution=includeInstitution?short(tkInstitution()):'';
   const sections=forExcel?[{title:'Grundlage',rows:[['Datum',date]]}]:[];
@@ -1191,7 +1201,12 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
         if(!c.dry)return '–';
         const v=tkValidators(c.x,{}), size=v.pos('fInhalt'), price=v.money('fPreis');
         const parts=[short(c.x.fluidName,80)];
-        if(c.x.fluidTyp!=='kosten' && size!==null && price!==null) parts.push(tkNumFmt(size)+' '+(c.x.fInhaltUnit==='l'?'L':'ml')+' / '+tkMoney(price));
+        if(c.x.fluidTyp==='kosten') {
+          parts.push(priceCell(v.money('fDirekt',true),tkMoney4)+' je Befüllung');
+        } else if(c.x.fluidTyp || c.x.fluidName) {
+          if(size!==null) parts.push(tkNumFmt(size)+' '+(c.x.fInhaltUnit==='l'?'L':'ml'));
+          parts.push(priceCell(price));
+        }
         return parts.filter(Boolean).join(' · ')||'–';
       })]),
       row('Konzentration (Kalkulation)',c=>{
@@ -1204,13 +1219,13 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
       row('Einwirkzeit zum Wirkspektrum',c=>c.use.time),
       row('Tuchmaße',c=>tkWipeDimensions(c.x)||'–'),
       row('Tücher je Packung / Set',c=>val(c.m.stueck,String)),
-      row('Nettopreis Packung / Rolle / Set',c=>val(c.m.preis,tkMoney))
+      row('Nettopreis Packung / Rolle / Set',c=>priceCell(c.m.preis))
     );
     if(dry) {
       rows.push(
         row('Fertige Lösung je Befüllung',c=>c.dry&&c.x.konzWeg!=='ml'&&c.x.fluidTyp!=='kosten'?val(tkFillLitres(c.x),tkLitres):'–'),
         row('Konzentrat je Befüllung (ml)',c=>c.dry&&c.x.fluidTyp==='konzentrat'?val(c.m.mlKonz,n=>tkNumFmt(n)+' ml'):'–'),
-        row('Einwegspender zusätzlich',c=>c.dry?val(c.m.spender,tkMoney):'–'),
+        row('Einwegspender zusätzlich',c=>c.dry?(c.x.spenderInkl==='nein'?priceCell(c.m.spender):val(c.m.spender,tkMoney)):'–'),
         row('Flüssigkeitskosten je Befüllung',c=>c.dry?val(c.m.fluid,tkMoney4):'–'),
         row('Materialkosten je Gebinde',c=>val(c.dry?c.m.befuellung:c.m.preis,tkMoney4))
       );
@@ -1221,6 +1236,7 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
   }
   const notes=[tkUseNote,tkCostNote,'Stückpreis = Materialkosten (Packungspreis bzw. Rolle/Set + Flüssigkeit + ggf. Spender) ÷ Tuchzahl.'];
   if(cols.some(c=>c.dry))notes.push('Gleiche Konzentration bedeutet nicht gleiche Wirkung. Eignung der Kombination nach Herstellerangaben und Hygieneplan prüfen.');
+  if(pricesMissing)notes.push('Bitte fehlende Preise nachtragen. Ohne vollständige Angaben wird kein Nettopreis pro Tuch ausgewiesen.');
   if(!cols.length)notes.push('Keine Produktdaten für den Export verfügbar.');
   if(t.beispiel)notes.push('Beispielrechnung mit angenommenen Werten, kein Kundenvergleich.');
   sections.push({title:'Hinweise zur Einordnung',list:notes});
@@ -1375,9 +1391,10 @@ function tkUpdateResult() {
     const ready=tkCompExportReady(t,c);
     const plan=tkCompExcelPlan(t,c);
     if (consent) {
-      consent.checked = Boolean(plan) && !t.c.exportAus; consent.disabled=!plan;
+      const pdfEligible=tkCompPdfEligible(t);
+      consent.checked = pdfEligible && !t.c.exportAus; consent.disabled=!pdfEligible;
       const label=consent.parentElement.lastChild;
-      label.textContent=plan?.missing.length ? ' Wettbewerbsdaten in Excel übernehmen (Preis fehlt)' : ' Wettbewerbsdaten in PDF und Excel übernehmen';
+      label.textContent=!pdfEligible || plan ? ' Wettbewerbsdaten in PDF und Excel übernehmen' : ' Wettbewerbsdaten in PDF übernehmen';
     }
     const fill=tkCompInheritedFill(t), fillInput=document.querySelector('[data-tk="c.fuell"]');
     if(fillInput && t.c.fuellSource==='oben' && document.activeElement!==fillInput) fillInput.value=fill===null?'':tkLitres(fill);
