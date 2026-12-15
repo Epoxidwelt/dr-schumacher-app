@@ -438,7 +438,7 @@ async function tkDownloadPdf() {
       doc.text('Die Wirksamkeit gilt für die auf Seite 1 angegebene Einwirkzeit und bei Konzentraten für die gewählte Konzentration.',mx,y);
       if(sec.haccp) {
         y+=4.5;
-        doc.text('HACCP: Produktinformation und Hygieneplan beachten. Keine pauschale Freigabe für Lebensmittelkontakt.',mx,y);
+        doc.text('HACCP: Für den Einsatz im Lebensmittelbereich gelten die Angaben in der jeweiligen Produktinformation.',mx,y);
         if(sec.optisal){y+=4.5;doc.text('Bei OPTISAL PLUS beziehen sich HACCP und VAH auf das Konzentrat, nicht auf das Tuchsystem.',mx,y);}
 
       }
@@ -1122,7 +1122,7 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
     if(t.verwurf) rows.push(row('Verworfene Tücher',c=>val(c.m.verworfen,String)),row('Netto pro nutzbarem Tuch',c=>val(c.m.proNutzbar,tkCents)));
     sections.push({title:'Vergleich: Einsatz und Nettomaterialkosten',cols:['',...cols.map(c=>c.label)],rows});
   }
-  const notes=['Alle Preise zzgl. MwSt.',tkUseNote,tkCostNote,'Stückpreis = Materialkosten (Packungspreis bzw. Rolle/Set + Flüssigkeit + ggf. Spender) ÷ Tuchzahl.'];
+  const notes=['Alle Preise zzgl. MwSt.',...(cols.length?['Biozidprodukte vorsichtig verwenden. Vor Gebrauch stets Etikett und Produktinformationen lesen.']:[]),tkUseNote,tkCostNote,'Stückpreis = Materialkosten (Packungspreis bzw. Rolle/Set + Flüssigkeit + ggf. Spender) ÷ Tuchzahl.'];
   if(cols.some(c=>c.dry))notes.push('Zum Selbsttränken sind Trockenrolle bzw. Set und Flüssigkeit getrennte Kaufpositionen.','Gleiche Konzentration bedeutet nicht gleiche Wirkung. Eignung der Kombination nach Herstellerangaben und Hygieneplan prüfen.');
   if(pricesMissing)notes.push('Bitte fehlende Preise nachtragen. Ohne vollständige Angaben wird kein Nettopreis pro Tuch ausgewiesen.');
   if(!cols.length)notes.push('Keine Produktdaten für den Export verfügbar.');
