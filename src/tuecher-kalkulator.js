@@ -90,8 +90,69 @@ function tkVertraulichHtml(side) {
   return `<label class="tk-check"><input type="checkbox" data-tk-check="${side}.vertraulich" ${x.vertraulich ? 'checked' : ''}> Vertrauliche Bestandsdaten des Kunden</label>
     ${x.vertraulich ? `<label class="tk-check tk-sub"><input type="checkbox" data-tk-check="${side}.freigabe" ${x.freigabe ? 'checked' : ''}> Ausdrücklich für PDF und Excel freigegeben</label><p class="tk-hint">Ohne Freigabe bleiben die Zahlen in beiden Dateien ausgeblendet.</p>` : ''}`;
 }
+// Trockene Rollen/Sets aus Herstellerunterlagen. Keine Tränkkompatibilität ableiten.
+// https://www.hartmann.info/de-de/produkte/desinfektion-und-hygiene/fl%C3%A4che/bode-x-wipes/bode-x-wipes-vliesrollen
+// https://www.schuelke.com/de-de/produkte/911121/schuelke-wipes/
+// https://www.bbraun.de/content/dam/catalog/bbraun/bbraunProductCatalog/S/AEM2015/de-de/b331/flyer-wipes-basicbag.pdf
+// https://en-de.ecolab.com/-/media/Ecolab/Ecolab-Home/Documents/DocumentLibrary/Brochures/HC/DE-Healthcare/Produktdatenblaetter/flaechendesinfektion/Incidin_Premium_Wipes_HygPack_11-2017-pdf.pdf
+const tkDryCatalog = [
+  {key:'bode-x-wipes-40', company:'bode', name:'BODE X-Wipes Vliesrolle (40 Tücher)', count:'40'},
+  {key:'bode-x-wipes-basic-90', company:'bode', name:'BODE X-Wipes basic Vliesrolle (90 Tücher)', count:'90'},
+  {key:'schuelke-wipes-111', company:'schuelke', name:'schülke wipes Vliestuchrolle (111 Tücher)', count:'111'},
+  {key:'bbraun-basic-bag-120', company:'bbraun', name:'B. Braun Wipes Basic Bag (120 Tücher)', count:'120'},
+  {key:'ecolab-incidin-hygpack', company:'ecolab', name:'Incidin™ Premium Wipes HygPack'}
+];
+function tkCompetitionProducts(part, type) {
+  if (part === 'primary' && type === 'trocken') return tkDryCatalog;
+  const isFluid = part === 'fluid';
+  const baseId = isFluid ? state.tk.d.fluidId : state.tk.w.produktId;
+  const preferred = new Set((COMPETITOR_EQUIV[baseId] || []).map(([id]) => id));
+  return Object.values(COMPETITOR_PRODUCTS).filter(p => p.area === 'surface' && (isFluid
+    ? /Konzentrat|Schnelldesinfektion/i.test(p.kind)
+      && !/Tücher|Wipes|Granulat|Pulver|Schaum|Aktivsauerstoff|Peressig/i.test(p.kind)
+    : /Desinfektionstücher/i.test(p.kind)))
+    .sort((a,b) => Number(preferred.has(b.key))-Number(preferred.has(a.key)) || a.name.localeCompare(b.name, 'de'));
+}
+function tkCompetitionCompany(id) { return COMPETITOR_COMPANIES.find(c => c.id === id)?.name || ''; }
+function tkCompetitionSelect(part, c) {
+  const isFluid = part === 'fluid';
+  const companyId = isFluid ? c.fluidCompany : c.companyId;
+  const productId = isFluid ? c.fluidProductId : c.productId;
+  const list = tkCompetitionProducts(part, c.typ);
+  const firms = new Set(list.map(p => p.company));
+  const companies = COMPETITOR_COMPANIES.filter(x => firms.has(x.id)).map(x => [x.id,x.name]);
+  const products = list.filter(p => p.company === companyId).map(p => [p.key,p.name]);
+  const label = isFluid ? 'Flüssigkeit / Konzentrat' : c.typ === 'trocken' ? 'Rolle / Set' : 'Vorgetränkte Tücher';
+  return `<div class="tk-row">
+    <label class="tk-field"><span>${label}: Hersteller</span>${tkSelect('data-tk-competitor-company="' + part + '"', companies, companyId, 'Individuell eingeben')}</label>
+    ${companyId ? `<label class="tk-field"><span>Produkt</span>${tkSelect('data-tk-competitor-prod="' + part + '"', products, productId, 'Individuell eingeben')}</label>` : ''}
+  </div>`;
+}
+function tkCompetitionSelectUpdate(part, field, value) {
+  const c = state.tk.c;
+  const isFluid = part === 'fluid';
+  const company = isFluid ? 'fluidCompany' : 'companyId';
+  const product = isFluid ? 'fluidProductId' : 'productId';
+  if (field === 'company') {
+    c[company] = value;
+    c[product] = '';
+    if (!isFluid) c.hersteller = tkCompetitionCompany(value);
+  } else c[product] = value;
+  const item = tkCompetitionProducts(part, c.typ).find(p => p.company === c[company] && p.key === c[product]);
+  c.freigabe = false;
+  if (isFluid) {
+    c.fluidName = item?.name || '';
+    c.fluidTyp = item ? (/Konzentrat/i.test(item.kind) ? 'konzentrat' : 'rtu') : '';
+    c.fPreis = ''; c.fInhalt = ''; c.fInhaltUnit = 'l'; c.fuell = ''; c.fuellUnit = 'l';
+    c.konzWeg = 'prozent'; c.prozent = ''; c.volBezug = ''; c.konzMl = '';
+  } else {
+    c.titel = item?.name || '';
+    c.stueck = item?.count || ''; c.preis = ''; c.verworfen = '';
+    c.spenderInkl = 'ja'; c.spenderPreis = '';
+  }
+}
 function tkCompetitionDefault() {
-  return { typ:'rtu', hersteller:'', titel:'', stueck:'', preis:'', spenderInkl:'ja', spenderPreis:'',
+  return { typ:'rtu', companyId:'', productId:'', fluidCompany:'', fluidProductId:'', hersteller:'', titel:'', stueck:'', preis:'', spenderInkl:'ja', spenderPreis:'',
     fluidName:'', fluidTyp:'', fPreis:'', fInhalt:'', fInhaltUnit:'l', fuell:'', fuellUnit:'l',
     konzWeg:'prozent', prozent:'', volBezug:'', konzMl:'', verworfen:'', freigabe:false };
 }
@@ -111,11 +172,13 @@ function tkCompetitionCard() {
     <h2>Wettbewerber</h2>
     <p class="tk-label">Wettbewerbsprodukt eintragen?</p>${tkSeg('wettbewerb', [[false, 'Nein'], [true, 'Ja']])}
     ${t.wettbewerb ? `<p class="tk-label">System</p>${tkSeg('c.typ', [['rtu','Vorgetränkt'], ['trocken','Selbst getränkt']])}
+      ${tkCompetitionSelect('primary', c)}
       <div class="tk-row">${tkField('c.hersteller','Hersteller','', {text:true})}${tkField('c.titel','Produkt / Set','', {text:true})}</div>
       <div class="tk-row">${tkField('c.stueck', dry ? 'Tücher je Rolle/Set' : 'Tücher je Packung','z. B. 100')}${tkField('c.preis', dry ? 'Nettopreis Rolle/Set €' : 'Nettopreis Packung €','')}</div>
       ${dry ? `
         <p class="tk-label">Fällt ein zusätzlicher Einwegspender an?</p>${tkSeg('c.spenderInkl', [['ja','Nein / im Preis enthalten'], ['nein','Ja']])}
         ${c.spenderInkl === 'nein' ? tkField('c.spenderPreis','Zusätzlicher Spenderpreis je Befüllung €','') : ''}
+        ${tkCompetitionSelect('fluid', c)}
         ${tkField('c.fluidName','Flüssigkeit / Konzentrat','', {text:true,wide:true})}
         ${tkSeg('c.fluidTyp', [['konzentrat','Konzentrat'], ['rtu','Gebrauchsfertig']])}
         ${c.fluidTyp ? tkField('c.fPreis','Nettopreis Flüssigkeitsgebinde €','') + tkUnitField('c.fInhalt','c.fInhaltUnit','Inhalt des Flüssigkeitsgebindes','') : ''}
@@ -134,7 +197,7 @@ function tkCompetitionCard() {
       <ul class="tk-steps" id="tkCSteps"></ul>
       <p class="tk-warn" id="tkCOpen"></p>
       <label class="tk-check"><input type="checkbox" data-tk-check="c.freigabe" ${c.freigabe ? 'checked' : ''}> Wettbewerbsdaten in PDF und Excel übernehmen</label>
-      <p class="tk-hint">Standardmäßig nur für deine interne Rechnung. Wirksamkeit und Eignung werden nicht abgeleitet.</p>` : ''}
+      <p class="tk-hint">Standardmäßig nur für deine interne Rechnung. Die Liste ist eine Produktauswahl, keine Aussage zur Wirksamkeit oder Kompatibilität. Preise bitte für das gewählte Gebinde eingeben.</p>` : ''}
   </section>`;
 }
 function tkCompetitionReport(c, m) {
@@ -412,10 +475,20 @@ function tuecherBind() {
     const [k, f] = path.includes('.') ? path.split('.') : [null, path];
     if (path === 'c.typ' && state.tk.c.typ !== val) {
       // Preise und Freigabe nicht in einen anderen Systemtyp übernehmen.
-      const { hersteller, titel } = state.tk.c;
-      state.tk.c = {...tkCompetitionDefault(), typ:val, hersteller, titel};
+      const { companyId, productId, hersteller, titel } = state.tk.c;
+      state.tk.c = {...tkCompetitionDefault(), typ:val, hersteller:companyId ? '' : hersteller, titel:productId ? '' : titel};
     } else {
       if (k) state.tk[k][f] = val; else state.tk[f] = val;
+      if (path === 'c.hersteller') {
+        state.tk.c.companyId = ''; state.tk.c.productId = '';
+        const select = $('[data-tk-competitor-company="primary"]'); if (select) select.value = '';
+        $('[data-tk-competitor-prod="primary"]')?.closest('label')?.remove();
+      }
+      if (path === 'c.titel' || path === 'c.fluidName') {
+        const part = f === 'titel' ? 'primary' : 'fluid';
+        state.tk.c[part === 'primary' ? 'productId' : 'fluidProductId'] = '';
+        const select = $('[data-tk-competitor-prod="' + part + '"]'); if (select) select.value = '';
+      }
       if (k === 'c' && f !== 'freigabe' || path === 'wettbewerb' && !val) state.tk.c.freigabe = false;
     }
     if (path === 'vergleich' && val) {
@@ -430,6 +503,12 @@ function tuecherBind() {
   };
   document.querySelectorAll('[data-tk]').forEach(el => el.addEventListener('input', () => { setPath(el.dataset.tk, el.value); tkUpdateResult(); }));
   document.querySelectorAll('[data-tk-set]').forEach(b => b.addEventListener('click', () => { const v = b.dataset.val; setPath(b.dataset.tkSet, v === 'true' ? true : v === 'false' ? false : v); keep(); }));
+  document.querySelectorAll('[data-tk-competitor-company]').forEach(el => el.addEventListener('change', () => {
+    tkCompetitionSelectUpdate(el.dataset.tkCompetitorCompany, 'company', el.value); tkSave(); keep();
+  }));
+  document.querySelectorAll('[data-tk-competitor-prod]').forEach(el => el.addEventListener('change', () => {
+    tkCompetitionSelectUpdate(el.dataset.tkCompetitorProd, 'product', el.value); tkSave(); keep();
+  }));
   document.querySelectorAll('[data-tk-check]').forEach(el => el.addEventListener('change', () => { setPath(el.dataset.tkCheck, el.checked); keep(); }));
   document.querySelectorAll('[data-tk-useprice]').forEach(b => b.addEventListener('click', () => { setPath(b.dataset.tkUseprice, b.dataset.val); keep(); }));
   $('[data-action="tk-wechseln"]')?.addEventListener('click', () => { state.tk.w.wechseln = !state.tk.w.wechseln; tkSave(); keep(); });
