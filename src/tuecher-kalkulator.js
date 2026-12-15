@@ -679,7 +679,7 @@ function tkCompactManual(title, x, m, fixed) {
   return {title, rows};
 }
 function tkCompetitionDefault() {
-  return { typ:'rtu', rollSource:'markt', ownSetId:'', ownSetSize:'', priceFromOwn:false, pctSource:'oben', companyId:'', productId:'', fluidCompany:'', fluidProductId:'', pack:'', volume:'', fDirekt:'', hersteller:'', titel:'', stueck:'', preis:'', spenderInkl:'ja', spenderPreis:'',
+  return { typ:'rtu', rollSource:'markt', rollCustom:'', ownSetId:'', ownSetSize:'', priceFromOwn:false, pctSource:'oben', companyId:'', productId:'', fluidCompany:'', fluidProductId:'', pack:'', volume:'', fDirekt:'', hersteller:'', titel:'', stueck:'', preis:'', spenderInkl:'ja', spenderPreis:'',
     fluidName:'', fluidTyp:'', fPreis:'', fInhalt:'', fInhaltUnit:'l', fuell:'', fuellUnit:'l',
     konzWeg:'prozent', prozent:'', volBezug:'', konzMl:'', verworfen:'', freigabe:false };
 }
@@ -693,12 +693,13 @@ function tkCalcCompetition(c = state.tk.c) {
 }
 function tkCompOwnRoll(c, id) {
   const product = tkSetProdukte().find(p => p.id === id);
-  c.rollSource='own';
+  c.rollSource='own'; c.rollCustom='';
   c.companyId=''; c.productId=''; c.pack=''; c.hersteller='';
   c.ownSetId=product?.id || ''; c.ownSetSize=product?.sizes?.[0] || '';
   c.titel=product?.name || '';
   c.stueck=tkSizeTuecher(c.ownSetSize);
   c.preis=''; c.priceFromOwn=false; c.freigabe=false; c.verworfen='';
+  c.spenderInkl='ja'; c.spenderPreis='';
 }
 function tkCompInheritedPct(t=state.tk) {
   const upper=t.d, n=tkNum(upper.prozent);
@@ -720,15 +721,27 @@ function tkCompCopyPrice(t=state.tk) {
   return t.vergleich && c.rollSource==='own' && c.ownSetId && c.ownSetId===d.setId &&
     c.ownSetSize===d.setSize && (!d.vertraulich || d.freigabe) ? tkValidators(d,{}).money('preis') : null;
 }
+const tkManualRoll='__manual__';
+function tkCompMarketRollFields(c) {
+  const firms=new Set(tkDryCatalog.map(p=>p.company));
+  const companies=COMPETITOR_COMPANIES.filter(x=>firms.has(x.id)).map(x=>[x.id,x.name]);
+  const products=tkDryCatalog.filter(p=>p.company===c.companyId).map(p=>[p.key,p.name]);
+  const manual=[tkManualRoll,'Individuell eingeben'];
+  return `<div class="tk-row">
+    <label class="tk-field"><span>Hersteller der Rolle</span>${tkSelect('data-tk-roll-company',[...companies,manual],c.rollCustom==='firma' ? tkManualRoll : c.companyId,'Hersteller auswählen')}</label>
+    ${c.companyId ? `<label class="tk-field"><span>Produkt</span>${tkSelect('data-tk-roll-product',[...products,manual],c.rollCustom==='produkt' ? tkManualRoll : c.productId,'Rolle oder Set auswählen')}</label>` : ''}
+  </div>
+  ${c.rollCustom ? tkField('c.titel',c.rollCustom==='firma' ? 'Hersteller und Rollenname' : 'Rollenname','', {text:true,wide:true}) : ''}`;
+}
 function tkCompRollFields(c) {
   const own=c.rollSource==='own', items=tkSetProdukte();
   const product=items.find(p=>p.id===c.ownSetId);
-  return `<p class="tk-label">Rolle / Set</p>${tkSeg('c.rollSource', [['markt','Wettbewerberrolle'],['own','Eigenes System']])}
+  return `<p class="tk-label">Rolle / Set</p>${tkSeg('c.rollSource', [['own','Eigenes System'],['markt','Wettbewerberrolle']])}
     ${own ? `
       <label class="tk-field"><span>Eigenes Set</span>${tkSelect('data-tk-own-roll',items.map(p=>[p.id,p.name]),c.ownSetId,'Set auswählen')}</label>
       ${product?.sizes?.length>1 ? `<label class="tk-field"><span>Setgröße</span>${tkSelect('data-tk-own-roll-size',product.sizes.map(z=>[z,z]),c.ownSetSize,'Größe auswählen')}</label>` : ''}
       <button type="button" class="tk-pricehint" data-action="tk-copy-own-roll-price" ${tkCompCopyPrice()===null?'hidden':''}>Setpreis von oben übernehmen</button>
-    ` : `<details class="tk-more"><summary>Rolle / Set aus dem Katalog auswählen (optional)</summary>${tkCompetitionSelect('primary', c)}</details>`}`;
+    ` : tkCompMarketRollFields(c)}`;
 }
 function tkCompPercentFields(c) {
   return `<p class="tk-label">Konzentration für den Kostenvergleich</p>${tkSeg('c.pctSource',[['oben','Wie oben'],['eigen','Eigenen Wert wählen']])}
@@ -1014,8 +1027,8 @@ function tuecherScreen() {
       <p class="tk-label">Einwegspender im Preis enthalten?</p>${tkSeg('d.spenderInkl', [['ja', 'Ja'], ['nein', 'Nein']])}
       ${s.spenderInkl === 'nein' ? `${tkField('d.spenderPreis', 'Zusätzlicher Spenderpreis je Befüllung €', 'z. B. 1,20')}<p class="tk-hint">Nur eintragen, wenn tatsächlich ein zusätzlicher Einwegspender anfällt – sonst 0.</p>` : ''}
       <p class="tk-label">Flüssigkeit</p>
-      ${tkSelect('data-tk-fluid', tkFluidProdukte().map(x => [x.id, x.name]), s.fluidId, 'Aus dem Sortiment wählen oder unten frei eingeben')}
-      ${tkField('d.fluidName', 'Bezeichnung', 'Produktname', {text:true, wide:true})}
+      ${tkSelect('data-tk-fluid', tkFluidProdukte().map(x => [x.id, x.name]), s.fluidId, 'Individuelle Flüssigkeit eingeben')}
+      ${!fluP ? tkField('d.fluidName', 'Name der Flüssigkeit', 'Produktname', {text:true, wide:true}) : ''}
       ${tkSeg('d.fluidTyp', [['konzentrat', 'Konzentrat'], ['rtu', 'gebrauchsfertige Flüssigkeit']])}
       ${ownFluidSizes.length ? `<p class="tk-label">Gebinde der Flüssigkeit</p>${tkSelect('data-tk-fluid-size', ownFluidSizes.map(x => [x, x]), s.fluidSize, 'Gebinde auswählen')}` : ''}
       ${s.fluidTyp ? `${tkField('d.fPreis', s.fluidTyp === 'konzentrat' ? 'Nettopreis Konzentratgebinde €' : 'Nettopreis Gebinde €', 'z. B. 10,00')}
@@ -1116,7 +1129,7 @@ function tuecherBind() {
       if(val!==c.rollSource) {
         if(val==='own') tkCompOwnRoll(c,'one-system-plus');
         else {
-          c.rollSource='markt'; c.ownSetId=''; c.ownSetSize=''; c.priceFromOwn=false;
+          c.rollSource='markt'; c.rollCustom=''; c.ownSetId=''; c.ownSetSize=''; c.priceFromOwn=false;
           tkCompetitionSelectUpdate('primary','company','');
         }
       }
@@ -1159,7 +1172,7 @@ function tuecherBind() {
       if (path === 'c.titel' || path === 'c.fluidName') {
         const part = f === 'titel' ? 'primary' : 'fluid';
         state.tk.c[part === 'primary' ? 'productId' : 'fluidProductId'] = '';
-        const select = $('[data-tk-competitor-prod="' + part + '"]'); if (select) select.value = '';
+        const select = $('[data-tk-competitor-prod="' + part + '"]'); if (select && !(f==='titel' && state.tk.c.typ==='trocken')) select.value = '';
       }
       if (k === 'c' && f !== 'freigabe' || path === 'wettbewerb' && !val) state.tk.c.freigabe = false;
     }
@@ -1208,6 +1221,15 @@ function tuecherBind() {
   document.querySelectorAll('[data-tk-extra-size]').forEach(el=>el.addEventListener('change', () => {
     const k=el.dataset.tkExtraSize; tkExtraSelect(k,state.tk[k].produktId,el.value); tkSave(); keep();
   }));
+  for(const [selector,kind] of [['[data-tk-roll-company]','company'],['[data-tk-roll-product]','product']]){
+    $(selector)?.addEventListener('change',e=>{
+      const c=state.tk.c, value=e.target.value, manual=value===tkManualRoll;
+      tkCompetitionSelectUpdate('primary',kind,manual?'':value);
+      c.rollCustom=manual?(kind==='company'?'firma':'produkt'):'';
+      c.priceFromOwn=false; c.spenderPreis='';
+      tkSave(); keep();
+    });
+  }
   $('[data-tk-own-roll]')?.addEventListener('change',e=>{
     tkCompOwnRoll(state.tk.c,e.target.value); tkSave(); keep();
   });
