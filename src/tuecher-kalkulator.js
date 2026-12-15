@@ -513,6 +513,8 @@ function tkVertraulichHtml(side) {
     ${x.vertraulich ? `<label class="tk-check tk-sub"><input type="checkbox" data-tk-check="${side}.freigabe" ${x.freigabe ? 'checked' : ''}> Ausdrücklich für PDF und Excel freigegeben</label><p class="tk-hint">Ohne Freigabe bleiben die Zahlen in beiden Dateien ausgeblendet.</p>` : ''}`;
 }
 // Trockene Rollen/Sets aus Herstellerunterlagen. Keine Tränkkompatibilität ableiten.
+// https://de-de.ecolab.com/offerings/incidin-dry-wipes-system/incidin-premium-wipes
+// https://en-de.ecolab.com/-/media/Ecolab/Ecolab-Home/Documents/DocumentLibrary/Brochures/HC/DE-Healthcare/Produktkatalog/Sellsheet_Incidin_Wipes_FlexPack-pdf.pdf#page=2
 // https://www.hartmann.info/de-de/produkte/desinfektion-und-hygiene/fl%C3%A4che/bode-x-wipes/bode-x-wipes-vliesrollen
 // https://www.schuelke.com/de-de/produkte/911121/schuelke-wipes/
 // https://www.bbraun.de/content/dam/catalog/bbraun/bbraunProductCatalog/S/AEM2015/de-de/b331/flyer-wipes-basicbag.pdf
@@ -522,7 +524,9 @@ const tkDryCatalog = [
   {key:'bode-x-wipes-basic-90', company:'bode', name:'BODE X-Wipes basic Vliesrolle (90 Tücher)', count:'90'},
   {key:'schuelke-wipes-111', company:'schuelke', name:'schülke wipes Vliestuchrolle (111 Tücher)', count:'111'},
   {key:'bbraun-basic-bag-120', company:'bbraun', name:'B. Braun Wipes Basic Bag (120 Tücher)', count:'120'},
-  {key:'ecolab-incidin-hygpack', company:'ecolab', name:'Incidin™ Premium Wipes HygPack'}
+  {key:'ecolab-incidin-premium', company:'ecolab', name:'Incidin™ Premium Wipes – Trockenrolle', count:'99'},
+  {key:'ecolab-incidin-hygpack', company:'ecolab', name:'Incidin™ Premium Wipes HygPack', count:'99'},
+  {key:'ecolab-incidin-flexpack', company:'ecolab', name:'Incidin™ Wipes FlexPack – Einwegset', count:'99'}
 ];
 // Gebindegrößen aus Herstellerunterlagen; unbekannte Größen bleiben frei.
 // Schülke 910112 / 912944 / 910931 / 914000; HARTMANN Bacillol- und Mikrobac-Produktseiten;
@@ -735,7 +739,8 @@ function tkCompMarketRollFields(c) {
     <label class="tk-field"><span>Hersteller der Rolle</span>${tkSelect('data-tk-roll-company',[...companies,manual],c.rollCustom==='firma' ? tkManualRoll : c.companyId,'Hersteller auswählen')}</label>
     ${c.companyId ? `<label class="tk-field"><span>Produkt</span>${tkSelect('data-tk-roll-product',[...products,manual],c.rollCustom==='produkt' ? tkManualRoll : c.productId,'Rolle oder Set auswählen')}</label>` : ''}
   </div>
-  ${c.rollCustom ? tkField('c.titel',c.rollCustom==='firma' ? 'Hersteller und Rollenname' : 'Rollenname','', {text:true,wide:true}) : ''}`;
+  ${c.rollCustom ? tkField('c.titel',c.rollCustom==='firma' ? 'Hersteller und Rollenname' : 'Rollenname','', {text:true,wide:true}) : ''}
+  ${c.productId==='ecolab-incidin-flexpack' ? '<p class="tk-hint">Trockenes 99er-Einwegset zum Befüllen. Produktinformation zur passenden Gebrauchslösung und Füllmenge beachten.</p>' : ''}`;
 }
 function tkCompRollFields(c) {
   const own=c.rollSource==='own', items=tkSetProdukte();
@@ -761,6 +766,12 @@ function tkCompetitionCard() {
       ${dry ? `
         ${tkCompetitionSelect('fluid', c)}
         ${!c.fluidProductId ? tkField('c.fluidName','Konzentrat (individuell)','', {text:true,wide:true}) : ''}
+        ${c.fluidTyp === 'kosten' ? tkField('c.fDirekt','Nettokosten Konzentrat je Befüllung €','') + '<p class="tk-hint">Für dieses Präparat die Kosten der eingesetzten Menge direkt eingeben, nicht in ml umrechnen.</p>' : ''}
+        ${c.fluidTyp === 'konzentrat' ? `
+          ${tkCompetitorVolumes[c.fluidProductId] ? `<label class="tk-field"><span>Konzentratgebinde</span>${tkSelect('data-tk-competitor-volume',tkCompetitorVolumes[c.fluidProductId],c.volume,'Individuell eingeben')}</label>` : ''}
+          ${tkField('c.fPreis','Nettopreis Konzentratgebinde €','')}
+          ${c.volume ? '' : tkUnitField('c.fInhalt','c.fInhaltUnit','Inhalt des Konzentratgebindes','')}
+        ` : ''}
         ${tkCompRollFields(c)}
       ` : tkCompetitionSelect('primary', c)}
       ${!dry && !c.productId ? `<div class="tk-row">${!c.companyId ? tkField('c.hersteller','Hersteller','', {text:true}) : ''}${tkField('c.titel','Produktname','', {text:true})}</div>` : ''}
@@ -769,12 +780,6 @@ function tkCompetitionCard() {
       ${dry ? `
         <p class="tk-label">Fällt ein zusätzlicher Einwegspender an?</p>${tkSeg('c.spenderInkl', [['ja','Nein / im Preis enthalten'], ['nein','Ja']])}
         ${c.spenderInkl === 'nein' ? tkField('c.spenderPreis','Zusätzlicher Spenderpreis je Befüllung €','') : ''}
-        ${c.fluidTyp === 'kosten' ? tkField('c.fDirekt','Nettokosten Konzentrat je Befüllung €','') + '<p class="tk-hint">Für dieses Präparat die Kosten der eingesetzten Menge direkt eingeben, nicht in ml umrechnen.</p>' : ''}
-        ${c.fluidTyp === 'konzentrat' ? `
-          ${tkCompetitorVolumes[c.fluidProductId] ? `<label class="tk-field"><span>Konzentratgebinde</span>${tkSelect('data-tk-competitor-volume',tkCompetitorVolumes[c.fluidProductId],c.volume,'Individuell eingeben')}</label>` : ''}
-          ${tkField('c.fPreis','Nettopreis Konzentratgebinde €','')}
-          ${c.volume ? '' : tkUnitField('c.fInhalt','c.fInhaltUnit','Inhalt des Konzentratgebindes','')}
-        ` : ''}
         ${c.fluidTyp === 'konzentrat' ? `
           <p class="tk-label">Konzentratmenge berechnen</p>${tkSeg('c.konzWeg', [['prozent','Über Konzentration (%)'], ['ml','Konzentrat in ml direkt']])}
           ${c.konzWeg === 'ml' ? tkField('c.konzMl','ml Konzentrat je Befüllung','') : `
