@@ -1148,10 +1148,9 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
     rows:[
       ['Gebrauchsfertig: kein Anmischen und Befüllen',...cols.map(c=>c.dry?'':'yes')],
       ['Rolle / Set und Flüssigkeit getrennt wählbar',...cols.map(c=>c.dry?'yes':'')],
-      ['Für geeignete patientennahe Flächen',...cols.map(c=>!c.dry && sensitive.has(c.x.produktId)?'yes':'')],
       ['Alkoholfreie Formulierung',...cols.map(c=>!c.dry && alcoholFree.has(c.x.produktId)?'yes':'')],
       ['HACCP',...cols.map(c=>haccp(c)?'yes':'')],
-      ['VAH-gelistet laut Hersteller',...cols.map(c=>optisal(c)||!c.dry&&(sensitive.has(c.x.produktId)||alcoholFree.has(c.x.produktId))?'yes':'')],
+      ['VAH-gelistet',...cols.map(c=>optisal(c)||!c.dry&&(sensitive.has(c.x.produktId)||alcoholFree.has(c.x.produktId))?'yes':'')],
 
       ...spectrumRows.map(([name,pattern])=>[name,...cols.map(c=>pattern.test(c.use.spectrum)?'yes':'')])
     ].filter(row=>row.slice(1).includes('yes'))
