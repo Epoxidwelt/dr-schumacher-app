@@ -28,17 +28,17 @@ const tkCostNote='Stückpreis nur bei gleichem Einsatz, passender Fläche, gleic
 const tkUnknownUse={use:'Eignung für den Einsatz prüfen.',spectrum:'Nicht hinterlegt',time:'Herstellerangaben prüfen.'};
 function tkRtuUse(id) {
   if (['descosept-sensitive-wipes','descosept-sensitive-wipes-xl'].includes(id)) return {
-    use:'Für geeignete alkoholbeständige, patientennahe Kontaktflächen.',
+    use:'Patientennahe, alkoholbeständige Flächen.',
     spectrum:'Begrenzt viruzid PLUS (EN 14476)',time:'2 Min. bei niedriger, 3 Min. bei hoher Belastung.',
     source:tkPif(id.endsWith('-xl')?100048:100047,4)
   };
   if (['cleanisept-wipes','cleanisept-wipes-maxi'].includes(id)) return {
-    use:'Für geeignete alkoholempfindliche Flächen und medizinisches Inventar.',
+    use:'Alkoholempfindliche Flächen und Inventar.',
     spectrum:'Begrenzt viruzid (EN 14476)',time:'1 Min. bei niedriger und hoher Belastung.',
     source:tkPif(id.endsWith('-maxi')?100042:100039,3)
   };
   if (['cleanisept-wipes-forte','cleanisept-wipes-forte-maxi'].includes(id)) return {
-    use:'Alkoholfreie Desinfektion geeigneter Medizinprodukte. Aufbereitung nach Herstelleranleitung.',
+    use:'Geeignete Medizinprodukte.',
     spectrum:'Viruzid (EN 14476)',time:'1 Min. im Test bei hoher Belastung. Aufbereitungszeiten separat prüfen.',
     source:tkPif(id.endsWith('-maxi')?100041:100040,4)
   };
@@ -74,11 +74,11 @@ function tkOptisalDoseHtml() {
 // Exact documented concentrations; never infer a higher claim or interpolate.
 const tkLiquidTimes={
   'optisal-plus': {
-    source:tkPif(100027,3), use:'Alkoholfrei, auch patientennah. Längere Einwirkzeiten bei planbaren Einsätzen.',
+    source:tkPif(100027,3), use:'Geeignete Flächen, auch patientennah.',
     rows:Object.fromEntries(tkOptisalRates.map(r=>[r.pct,[r.spectrum,tkOptisalRateText(r)]]))
   },
   'optisal-n': {
-    source:tkPif(100026,4), use:'Für geeignete Oberflächen; Herstellerangaben und Hygieneplan beachten.',
+    source:tkPif(100026,4), use:'Geeignete Oberflächen.',
     rows:{0.5:[tkLimEN,'60 Min. bei 0,5 % (niedrige und hohe Belastung)'],1:[tkLimEN,'15 Min. bei 1 % (niedrige und hohe Belastung)']}
   },
   'cleanisept': {
@@ -131,7 +131,7 @@ function tkLiquidUse(x) {
     return x.fluidTyp==='kosten' ? {...tkUnknownUse,time:'Kosten direkt erfasst. Einwirkzeit laut Produktinformation gesondert prüfen.'} : tkUnknownUse;
   }
   const conc=tkConcentration(x), hit=conc===null ? null : data.rows[conc];
-  const use=data.use || 'Für geeignete Oberflächen. Rollenkombination separat prüfen.';
+  const use=data.use || 'Geeignete Oberflächen.';
   const op=x.fluidProductId && hit ? ' · Gebrauchslösung' : '';
   return {use,
     spectrum:hit ? hit[0] : 'Für den gewählten Rechenwert nicht hinterlegt',
@@ -359,7 +359,7 @@ function tkPreviewHtml(m) {
       return `<h3>${escapeHtml(sec.title)}</h3>
         ${sec.rows ? `<div class="tk-export-scroll" ${sec.cols ? 'tabindex="0" role="region" aria-label="Vergleichstabelle"' : ''}>
           <table class="tk-export-table${cls}">${cols}
-            ${sec.cols ? `<thead><tr>${sec.cols.map(c=>'<th scope="col">'+escapeHtml(c)+'</th>').join('')}</tr></thead>` : ''}
+            ${sec.cols ? `<thead><tr>${sec.cols.map(c=>'<th scope="col" style="white-space:pre-line">'+escapeHtml(c)+'</th>').join('')}</tr></thead>` : ''}
             <tbody>${sec.rows.map(([label,...values])=>`<tr><th scope="row">${escapeHtml(label)}</th>${values.map(v=>`<td class="${tkIsUnitPrice(label,v) ? 'tk-export-price' : tkIsPriceCell(v) ? 'tk-export-amount' : ''}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody>
           </table>
         </div>` : ''}
@@ -708,7 +708,7 @@ async function tkDownloadExcel(button) {
       const lines=Math.max(1,...r.map((v,j)=>{
         const str=(typeof v==='string' ? v : '');
         const width=j===0?37:columns>2?35:77;
-        return Math.ceil(str.length/width);
+        return str.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/width)),0);
       }));
       return { hpt:i===0?25:Math.max(17,lines*14+4) };
     });
@@ -1143,7 +1143,7 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
     return text.length>max?text.slice(0,max-1)+'…':text;
   };
   const entry=(x,m,label,type,use,dry=false)=>{
-    cols.push({x,m,label:short(label),type,use,dry});
+    cols.push({x,m,label:label.split('\n').map(line=>short(line)).join('\n'),type,use,dry});
   };
   if(keep(t.w)) entry(t.w,tkCalcW(),tkSkuName(t.w,'Gebrauchsfertige Tücher'),'Gebrauchsfertig',tkRtuUse(t.w.produktId));
   for(const k of tkRtuSlots) {
@@ -1156,7 +1156,14 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
   }
   if(!t.c.exportAus && (forExcel ? tkCompExportReady(t) : tkCompPdfEligible(t))) {
     const x=tkCompEffective(t.c), dry=x.typ==='trocken';
-    entry(x,tkCalcCompetition(),[...new Set([x.hersteller,x.titel||x.fluidName].filter(Boolean))].join(' · '),
+    const product=[...new Set([x.hersteller,x.titel].filter(Boolean))].join(' · ');
+    const named=(maker,name)=>maker && !name.toLocaleLowerCase('de-DE').startsWith(maker.toLocaleLowerCase('de-DE')+' ') && name.toLocaleLowerCase('de-DE')!==maker.toLocaleLowerCase('de-DE')
+      ? maker+' '+name : name;
+    const maker=x.ownSetId?tkSchumacherRollCompany.name:x.hersteller;
+    const fluid=named(tkCompetitionCompany(x.fluidCompany),x.fluidName.trim());
+    const fluidLabel=x.volume?.startsWith('kanister-')?'Kanister':x.fluidTyp==='konzentrat'?'Konzentrat':'Flüssigkeit';
+    const header=dry ? fluidLabel+': '+short(fluid,60)+'\nTücher: '+short(named(maker,x.titel.trim()),60) : product;
+    entry(x,tkCalcCompetition(),header,
       dry?'Wettbewerbsvergleich · selbst getränkt':'Wettbewerbsvergleich · gebrauchsfertig',
       dry?tkLiquidUse(x):tkUnknownUse,dry);
   }
