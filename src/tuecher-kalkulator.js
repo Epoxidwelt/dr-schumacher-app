@@ -45,18 +45,75 @@ function tkConcentration(x) {
   const n=tkNum(x.prozent);
   return Number.isFinite(n) && n>0 && n<=100 && (!tkOptisal(x) || [1,2].includes(n)) ? n : null;
 }
+const tkLimEN='Begrenzt viruzid (EN 14476)';
+const tkPlusEN='Begrenzt viruzid PLUS (EN 14476)';
+const tkViruEN='Viruzid (EN 14476)';
+// Exact documented concentrations; never infer a higher claim or interpolate.
+const tkLiquidTimes={
+  'optisal-plus': {
+    source:tkPif(100027,3), use:'Alkoholfrei, auch patientennah. Längere Einwirkzeiten bei planbaren Einsätzen.',
+    rows:{1:[tkPlusEN,'60 Min. bei 1 % (niedrige und hohe Belastung)'],2:[tkPlusEN,'30 Min. bei 2 % (niedrige und hohe Belastung)']}
+  },
+  'optisal-n': {
+    source:tkPif(100026,4), use:'Für geeignete Oberflächen; Herstellerangaben und Hygieneplan beachten.',
+    rows:{0.5:[tkLimEN,'60 Min. bei 0,5 % (niedrige und hohe Belastung)'],1:[tkLimEN,'15 Min. bei 1 % (niedrige und hohe Belastung)']}
+  },
+  'cleanisept': {
+    source:tkPif(100025,3),
+    rows:{1:['Bakterizid/levurozid (EN 13727, EN 13624, EN 16615)','30 Min. bei 1 % (hohe Belastung, mit Mechanik)'],
+      1.25:[tkLimEN,'30 Min. bei 1,25 % (niedrige und hohe Belastung)'],2:[tkLimEN,'15 Min. bei 2 % (niedrige und hohe Belastung)'],
+      7.5:[tkLimEN,'1 Min. bei 7,5 % (niedrige und hohe Belastung)']}
+  },
+  'eco-incidin-pro': {
+    source:'https://en-de.ecolab.com/-/media/Widen/Healthcare/INCIDIN-PRO_MD-BIO-PT2_DE_LR_pdf.pdf#page=2',
+    rows:{0.5:[tkLimEN,'30 Min. bei 0,5 % (hohe Belastung)'],1:[tkPlusEN,'60 Min. bei 1 % (hohe Belastung)'],
+      1.5:[tkLimEN,'5 Min. bei 1,5 % (hohe Belastung)'],2:[tkPlusEN,'30 Min. bei 2 % (hohe Belastung)']}
+  },
+  'sch-terralin-protect': {
+    source:'https://www.schuelke.com/wMedia-25/docs/produkte/produkt/de-DE/P-910692/ReleasedProduct-910692-DE-de-01-51-ProdInfoSheet-de_DE.pdf#page=1',
+    rows:{0.5:[tkLimEN,'15 Min. bei 0,5 % (hohe Belastung)'],1:[tkPlusEN,'240 Min. bei 1 % (geringe Belastung)'],
+      2:['Norovirus (MNV; EN 14476)','120 Min. bei 2 % (geringe Belastung)']}
+  },
+  'bode-mikrobac-forte': {
+    source:'https://cdn.hartmann.info/product/151522.pdf#page=1',
+    rows:{0.5:[tkPlusEN,'240 Min. bei 0,5 % (geringe und hohe Belastung)'],1:[tkLimEN,'5 Min. bei 1 % (hohe Belastung)'],
+      1.5:['Bakterizid/levurozid (VAH/EN)','5 Min. bei 1,5 % (geringe und hohe Belastung)'],
+      2:[tkPlusEN,'120 Min. bei 2 % (geringe und hohe Belastung)']}
+  },
+  'bode-kohrsolin-ff': {
+    source:'https://www.hartmann.info/-/media/country/website/archive/disinfection/doc/sortimentskatalog-desinfektion-hygiene-2023.pdf?rev=65aebfc7f37b435db14ac5c4cfbd60b0&sc_lang=de-de#page=42',
+    rows:{0.5:[tkPlusEN,'30 Min. bei 0,5 % (geringe Belastung)'],1:[tkPlusEN,'15 Min. bei geringer, 30 Min. bei hoher Belastung (1 %)'],
+      1.5:[tkViruEN,'30 Min. bei 1,5 % (geringe Belastung)'],2:['Viruzid (DVV/RKI)','120 Min. bei 2 % (DVV/RKI)']}
+  },
+  'bb-hexaquart-xl': {
+    // Original B. Braun leaflet; the vendor hosts a copy because the previous manufacturer PDF URL no longer resolves.
+    source:'https://www.ksmedizintechnik.de/wp-content/pdf_datenblaetter/bbraun/BBraun_Hexaquart_XL.pdf#page=1',
+    rows:{0.5:[tkLimEN,'60 Min. bei 0,5 %'],1:[tkLimEN,'5 Min. bei 1 %'],1.5:['Adenoviren (EN 14476)','30 Min. bei 1,5 %'],
+      2:[tkPlusEN,'60 Min. bei 2 %']}
+  },
+  'bb-hexaquart-pure': {
+    source:'https://www.bbraun.de/content/dam/catalog/bbraun/bbraunProductCatalog/S/AEM2015/de-de/b308/hexaquart-pure.pdf#page=1',
+    rows:{0.5:[tkLimEN,'30 Min. bei 0,5 %'],1:[tkLimEN,'5 Min. bei 1 %'],
+      2:['Polyomaviren (EN 14476)','5 Min. bei geringer, 15 Min. bei hoher Belastung (2 %)']}
+  },
+  'bb-melsept-sf': {
+    source:'https://www.ksmedizintechnik.de/wp-content/pdf_datenblaetter/bbraun/BBraun_MelseptSF.pdf#page=1',
+    rows:{0.5:['Begrenzt viruzid','15 Min. bei 0,5 %'],1:['Noroviren (Surrogat MNV)','30 Min. bei 1 %'],2:['Viruzid','120 Min. bei 2 %']}
+  }
+};
 function tkLiquidUse(x) {
-  const pro=x.fluidProductId==='eco-incidin-pro' && x.fluidTyp==='konzentrat';
-  if (!pro && !tkOptisal(x)) return tkUnknownUse;
-  const conc=tkConcentration(x);
-  const known=conc===1 || conc===2;
-  const use=pro ? 'Für geeignete Oberflächen. Rollenkombination separat prüfen.'
-    : 'Alkoholfrei, auch patientennah. Längere Einwirkzeiten bei planbaren Einsätzen.';
+  const product=x.fluidProductId || x.fluidId;
+  const data=tkLiquidTimes[product];
+  if (!data || x.fluidTyp!=='konzentrat') {
+    return x.fluidTyp==='kosten' ? {...tkUnknownUse,time:'Kosten direkt erfasst. Einwirkzeit laut Produktinformation gesondert prüfen.'} : tkUnknownUse;
+  }
+  const conc=tkConcentration(x), hit=conc===null ? null : data.rows[conc];
+  const use=data.use || 'Für geeignete Oberflächen. Rollenkombination separat prüfen.';
+  const op=x.fluidProductId && hit ? ' · Gebrauchslösung' : '';
   return {use,
-    spectrum:known ? 'Begrenzt viruzid PLUS (EN 14476)' : 'Für den gewählten Rechenwert nicht hinterlegt',
-    time:known ? (conc===1?'60':'30')+' Min. bei '+conc+' %'+(pro?' (hohe Belastung; Gebrauchslösung)':'')
-      : 'Für begrenzt viruzid PLUS: 1 % · 60 Min. oder 2 % · 30 Min. laut Hersteller.',
-    source:pro?'https://en-de.ecolab.com/-/media/Widen/Healthcare/INCIDIN-PRO_MD-BIO-PT2_DE_LR_pdf.pdf#page=2':tkPif(100027,3)
+    spectrum:hit ? hit[0] : 'Für den gewählten Rechenwert nicht hinterlegt',
+    time:hit ? hit[1]+op : 'Für diese Eingabe keine Einwirkzeit ableitbar. Herstellerangaben prüfen.',
+    source:data.source
   };
 }
 function tkUseForSide(side) {
@@ -463,7 +520,7 @@ function tkXlsxValue(label, value) {
 }
 async function tkDownloadExcel(button) {
   // Gleiche freigegebene Daten wie in der PDF-Vorschau; keine versteckten Tabellen.
-  const model = tkReportModel();
+  const model = tkReportModel({includeInstitution:false});
   const scenario = tkExcelScenario();
   const editable = tkEditableColumns();
   button.disabled = true;
@@ -801,7 +858,7 @@ function tkCompetitionCard() {
 }
 function tkDefault() {
   return {
-    volumeInput:true, klinik:'', name:'', absender: state.repName || '', beispiel:false, vergleich:false, verwurf:false, wettbewerb:false, c:tkCompetitionDefault(), rtu1:tkExtraDefault(), rtu2:tkExtraDefault(),
+    volumeInput:true, klinik:'', anschreibenEinrichtung:'', name:'', absender: state.repName || '', beispiel:false, vergleich:false, verwurf:false, wettbewerb:false, c:tkCompetitionDefault(), rtu1:tkExtraDefault(), rtu2:tkExtraDefault(),
     w: { produktId:'descosept-sensitive-wipes', size:'100 Tücher', titel:'DESCOSEPT SENSITIVE WIPES', stueck:'100', preis:'', verworfen:'', vertraulich:false, freigabe:false, wechseln:false },
     d: { setId:'one-system-plus', setSize:'100 Tücher', titel:'ONE SYSTEM PLUS', stueck:'100', preis:'', spenderInkl:'ja', spenderPreis:'', fluidId:'optisal-plus', fluidName:'OPTISAL® PLUS', fluidTyp:'konzentrat', fluidSize:'5 L',
          fPreis:'', fInhalt:'5', fInhaltUnit:'l', fuell:'3', fuellUnit:'l', konzWeg:'prozent', prozent:'', volBezug:'ja', konzMl:'',
@@ -880,7 +937,7 @@ function tkCalcD(input = state.tk.d) {
   return { err, steps, open, preis, stueck, spender, fluid, mlKonz, befuellung, proTuch, ...tkVerwurf(s, stueck, befuellung, err, steps) };
 }
 // Berichtsmodell für Vorschau und PDF – nur freigegebene Zahlen.
-function tkReportModel() {
+function tkReportModel({includeInstitution=true}={}) {
   const t=state.tk, cols=[];
   const keep=x=>!x.vertraulich||x.freigabe;
   const short=(value,max=120)=> {
@@ -906,10 +963,10 @@ function tkReportModel() {
       dry?tkLiquidUse(x):tkUnknownUse,dry?'Rolle und Flüssigkeit getrennt kalkuliert.':'Kein Ansetzen oder Befüllen.',dry);
   }
   const val=(value,format)=>value===null||value===undefined?'–':format(value);
-  const sections=[{title:'Grundlage',rows:[
-    ['Datum',new Date().toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})],
-    ['Klinik / Einrichtung','']
-  ]}];
+  const head=[['Datum',new Date().toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})]];
+  const institution=tkInstitution();
+  if(includeInstitution && institution) head.push(['Klinik / Einrichtung',short(institution)]);
+  const sections=[{title:'Grundlage',rows:head}];
   if(cols.length){
     const row=(name,fn)=>[name,...cols.map(fn)];
     const dry=cols.some(c=>c.dry);
@@ -1061,6 +1118,7 @@ function tuecherScreen() {
     </section>
     <section class="advisor-card"><h2>Anschreiben</h2>
       <div class="tk-row">${tkField('name', 'Name des Empfängers', 'z. B. Frau Muster', {text:true})}${tkField('absender', 'Absender', 'Dein Name', {text:true})}</div>
+      ${tkField('anschreibenEinrichtung', 'Klinik / Einrichtung (optional, erscheint im Anschreiben und PDF)', 'z. B. Klinikum Musterstadt', {text:true})}
       <p class="tk-label">Betreff</p><p class="tk-betreff">${escapeHtml(TK_BETREFF)}</p>
       <textarea class="tk-mail" id="tkMail" rows="8" readonly></textarea>
       <div class="acq-send-actions"><button type="button" class="primary-button" data-action="tk-copy">Anschreiben kopieren</button></div>
@@ -1125,9 +1183,12 @@ function tkUpdateResult() {
   document.getElementById('tkPreview').innerHTML = tkPreviewHtml(tkReportModel());
   const m = tkAnschreibenExport(); const ta = document.getElementById('tkMail'); if (ta) ta.value = m.body;
 }
+function tkInstitution() { return String(state.tk.anschreibenEinrichtung||'').trim().replace(/\s+/g,' '); }
 function tkAnschreibenExport() {
   const m = tkAnschreiben();
-  return { ...m, body: m.body.replace('Der Rechenweg steht in der PDF.', 'Der Rechenweg steht in der beigefügten Kalkulation.') };
+  const institution=tkInstitution();
+  const header=institution?'An: '+institution+'\n\n':'';
+  return { ...m, body: header + m.body.replace('Der Rechenweg steht in der PDF.', 'Der Rechenweg steht in der beigefügten Kalkulation.') };
 }
 function tuecherBind() {
   if (state.screen !== 'tuecher') return;
