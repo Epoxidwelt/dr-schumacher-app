@@ -362,7 +362,7 @@ function tkPreviewHtml(m) {
   const logo = '<img src="public/assets/dr-schumacher-logo.png" alt="Dr. Schumacher" width="138">';
   const who = state.tk.absender.trim();
   return `<div class="tk-paper tk-branded-export">
-    <div class="tk-export-head"><div><h2>${escapeHtml(m.title)}</h2><p class="tk-paper-sub">${who ? 'Erstellt von '+escapeHtml(who)+' · ' : ''}Dr. Schumacher GmbH</p></div>${logo}</div>
+    <div class="tk-export-head"><div><h2>${escapeHtml(m.title)}</h2><p class="tk-paper-sub">${who ? 'Erstellt von '+escapeHtml(who)+' · ' : ''}Dr. Schumacher GmbH</p>${m.institution ? '<p class="tk-paper-sub">Klinik / Einrichtung: '+escapeHtml(m.institution)+'</p>' : ''}</div><div class="tk-export-brand">${logo}<p class="tk-paper-sub">${escapeHtml(m.date)}</p></div></div>
     ${m.sections.map(sec => {
       const cls = sec.cols ? ' tk-export-compare' : '';
       const cols = sec.cols ? '<colgroup><col style="width:24%">'+sec.cols.slice(1).map(()=>'<col style="width:'+(76/(sec.cols.length-1))+'%">').join('')+'</colgroup>' : '<colgroup><col style="width:38%"><col style="width:62%"></colgroup>';
@@ -391,8 +391,18 @@ async function tkDownloadPdf() {
   y+=6+(title.length-1)*6;
   doc.setFontSize(9); doc.setTextColor(...muted);
   const who=state.tk.absender.trim();
-  doc.text((who ? 'Erstellt von '+who+' · ' : '') + 'Dr. Schumacher GmbH',mx,y);
-  y+=6;
+  const sender=doc.splitTextToSize((who ? 'Erstellt von '+who+' · ' : '') + 'Dr. Schumacher GmbH',width-48);
+  doc.text(sender,mx,y);
+  y+=4*(sender.length-1);
+  const dateY=27;
+  doc.text(m.date,pw-mx-(logo ? 18.5 : 0),dateY,{align:logo?'center':'right'});
+  if(m.institution) {
+    y+=5;
+    const details=doc.splitTextToSize('Klinik / Einrichtung: '+m.institution,width-48);
+    doc.text(details,mx,y);
+    y+=4*(details.length-1);
+  }
+  y=Math.max(y+6,dateY+6);
   for (const sec of m.sections) {
     if (y>ph-(sec.list ? 22 : 25)) { doc.addPage(); y=15; }
     doc.setFont('helvetica','normal'); doc.setFontSize(10.5); doc.setTextColor(...blue);
@@ -634,7 +644,7 @@ function tkXlsxValue(label, value) {
 }
 async function tkDownloadExcel(button) {
   // Nur freigegebene Daten; ein unbepreister Wettbewerber erscheint ausschließlich im Rechenblatt.
-  const model = tkReportModel({includeInstitution:false});
+  const model = tkReportModel({includeInstitution:false,includeDateRow:true});
   const scenario = tkExcelScenario();
   const editable = tkEditableColumns();
   button.disabled = true;
@@ -1088,7 +1098,7 @@ function tkCalcD(input = state.tk.d) {
   return { err, steps, open, preis, stueck, spender, fluid, mlKonz, befuellung, proTuch, ...tkVerwurf(s, stueck, befuellung, err, steps) };
 }
 // Berichtsmodell für Vorschau und PDF – nur freigegebene Zahlen.
-function tkReportModel({includeInstitution=true}={}) {
+function tkReportModel({includeInstitution=true,includeDateRow=false}={}) {
   const t=state.tk, cols=[];
   const keep=x=>!x.vertraulich||x.freigabe;
   const short=(value,max=120)=> {
@@ -1114,10 +1124,9 @@ function tkReportModel({includeInstitution=true}={}) {
       dry?tkLiquidUse(x):tkUnknownUse,dry?'Rolle und Flüssigkeit getrennt kalkuliert.':'Kein Ansetzen oder Befüllen.',dry);
   }
   const val=(value,format)=>value===null||value===undefined?'–':format(value);
-  const head=[['Datum',new Date().toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})]];
-  const institution=tkInstitution();
-  if(includeInstitution && institution) head.push(['Klinik / Einrichtung',short(institution)]);
-  const sections=[{title:'Grundlage',rows:head}];
+  const date=new Date().toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
+  const institution=includeInstitution?short(tkInstitution()):'';
+  const sections=includeDateRow?[{title:'Grundlage',rows:[['Datum',date]]}]:[];
   if(cols.length){
     const row=(name,fn)=>[name,...cols.map(fn)];
     const dry=cols.some(c=>c.dry);
@@ -1160,7 +1169,7 @@ function tkReportModel({includeInstitution=true}={}) {
   if(!cols.length)notes.push('Keine Produktdaten für den Export verfügbar.');
   if(t.beispiel)notes.push('Beispielrechnung mit angenommenen Werten, kein Kundenvergleich.');
   sections.push({title:'Hinweise zur Einordnung',list:notes});
-  return {title:t.beispiel?'Materialkosten pro Tuch · Beispiel':'Materialkosten pro Tuch',sections};
+  return {title:t.beispiel?'Materialkosten pro Tuch · Beispiel':'Materialkosten pro Tuch',date,institution,sections};
 }
 function tkArticleHeader(title, subtitle, action, editing, controls, prefix) {
   return `<div class="tk-artikel">
