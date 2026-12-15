@@ -768,4 +768,5 @@ a.tip-link{text-decoration:none;display:inline-block}
 .tk-branded-export .tk-export-table tbody tr:nth-child(odd) { background:#f7fafc; }
 .tk-branded-export .tk-export-table tbody tr:nth-child(even) { background:#fff; }
 .tk-branded-export .tk-export-table td.tk-export-price { background:#edf6ee; color:#102443; font-weight:700; text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.tk-branded-export .tk-export-table td.tk-export-amount { text-align:right; font-variant-numeric:tabular-nums; }
 .tk-branded-export ul { line-height:1.45; }

@@ -189,6 +189,7 @@ const tkMoneyInputKeys = new Set(['preis','spenderPreis','fPreis','fDirekt']);
 function tkIsPriceCell(value) {
   return typeof value === 'string' && /^\d+(?:\.\d{3})*(?:,\d+)?\s*(?:€|ct)(?:\s+je Befüllung)?$/.test(value);
 }
+function tkIsUnitPrice(label,value) { return label==='Netto pro Tuch' && tkIsPriceCell(value); }
 function tkPreviewHtml(m) {
   const logo = '<img src="public/assets/dr-schumacher-logo.png" alt="Dr. Schumacher" width="138">';
   const who = state.tk.absender.trim();
@@ -201,7 +202,7 @@ function tkPreviewHtml(m) {
         ${sec.rows ? `<div class="tk-export-scroll" ${sec.cols ? 'tabindex="0" role="region" aria-label="Vergleichstabelle"' : ''}>
           <table class="tk-export-table${cls}">${cols}
             ${sec.cols ? `<thead><tr>${sec.cols.map(c=>'<th scope="col">'+escapeHtml(c)+'</th>').join('')}</tr></thead>` : ''}
-            <tbody>${sec.rows.map(([label,...values])=>`<tr><th scope="row">${escapeHtml(label)}</th>${values.map(v=>`<td class="${tkIsPriceCell(v) ? 'tk-export-price' : ''}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody>
+            <tbody>${sec.rows.map(([label,...values])=>`<tr><th scope="row">${escapeHtml(label)}</th>${values.map(v=>`<td class="${tkIsUnitPrice(label,v) ? 'tk-export-price' : tkIsPriceCell(v) ? 'tk-export-amount' : ''}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody>
           </table>
         </div>` : ''}
         ${sec.list ? `<ul>${sec.list.map(x=>'<li>'+escapeHtml(x)+'</li>').join('')}</ul>` : ''}`;
@@ -244,7 +245,10 @@ async function tkDownloadPdf() {
           if(e.row.index%2===0 && sec.rows) e.cell.styles.fillColor=[247,250,252];
           if(e.column.index===0 && sec.rows) e.cell.styles.textColor=muted;
           if(e.column.index>0 && tkIsPriceCell(e.cell.raw)) {
-            e.cell.styles.fontStyle='bold';e.cell.styles.halign='right';e.cell.styles.fillColor=pale;
+            e.cell.styles.halign='right';
+            if(tkIsUnitPrice(e.row.raw[0], e.cell.raw)) {
+              e.cell.styles.fontStyle='bold'; e.cell.styles.fillColor=pale;
+            }
           }
         }
       }};
@@ -369,8 +373,8 @@ function tkWriteBrandedWorkbook(XLSX,book,filename,rowStyles,scenario,editable) 
       const n=Number(ref.replace(/^[A-Z]+/,''));
       const editing=book.SheetNames[i]==='Werte ändern';
       const role=i===0 ? (rowStyles.prices.has(ref) ? 'price' : rowStyles.head.has(n) ? 'head' : n===1 ? 'title' : n%2===0 ? 'band' : 'body')
-        : editing ? (n===1?'title':n===3?'head': !ref.startsWith('A')&&(n>=5&&n<=14||n===21)?'input': !ref.startsWith('A')&&n>=17&&n<=20?'price':n%2===0?'band':'body')
-        : (/^B(?:7|9|10|11|13)$/.test(ref) ? 'price' : n===1 ? 'title' : n===3 ? 'head' : n%2===0 ? 'band' : 'body');
+        : editing ? (n===1?'title':n===3?'head': !ref.startsWith('A')&&(n>=5&&n<=14||n===21)?'input': !ref.startsWith('A')&&n===19?'price':n%2===0?'band':'body')
+        : (ref==='B13' ? 'price' : n===1 ? 'title' : n===3 ? 'head' : n%2===0 ? 'band' : 'body');
       cell.setAttribute('s',String(style(Number(cell.getAttribute('s')||'0'),role)));
     }
     if(book.SheetNames[i]==='Konzentration wählen' && scenario){
@@ -446,7 +450,7 @@ async function tkDownloadExcel(button) {
       row([sec.title,...blank()],true);
       if (sec.cols) row(sec.cols,true);
       if (sec.rows) sec.rows.forEach(([label, ...values]) => {
-        values.forEach((value,i)=> {if(tkIsPriceCell(value))prices.add(XLSX.utils.encode_cell({r:rows.length,c:i+1}));});
+        values.forEach((value,i)=> {if(tkIsUnitPrice(label,value))prices.add(XLSX.utils.encode_cell({r:rows.length,c:i+1}));});
         row([label, ...values.map(value => tkXlsxValue(label, value))]);
       });
       if (sec.list) sec.list.forEach(value => row([value]));
