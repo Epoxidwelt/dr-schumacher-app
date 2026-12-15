@@ -893,6 +893,20 @@ function tkReportModel() {
   sections.push({ title:'Hinweise', list: notes });
   return { title: t.beispiel ? 'Materialkosten pro Tuch – Beispielrechnung' : 'Materialkosten pro Tuch', sections };
 }
+function tkArticleHeader(title, subtitle, action, editing, controls, prefix) {
+  return `<div class="tk-artikel">
+    <div><strong id="${prefix}Title">${escapeHtml(title)}</strong><small id="${prefix}Meta">${escapeHtml(subtitle)}</small></div>
+    <button type="button" class="secondary-button compact" data-action="${action}" aria-expanded="${editing}" aria-controls="${controls}">${editing ? 'Fertig' : 'Artikel wechseln'}</button>
+  </div>`;
+}
+function tkPiecePrice(prefix) {
+  return `<div class="tk-big"><span>Netto pro Tuch</span><strong id="${prefix}Big">–</strong><small id="${prefix}Step"></small><small id="${prefix}Nutz"></small></div>`;
+}
+function tkDryArticleMeta(s) {
+  const count = tkNum(s.stueck);
+  const size = Number.isInteger(count) && count>0 ? tkNumFmt(count)+' Tücher' : '';
+  return ['Selbst getränkte Tücher',size].filter(Boolean).join(' · ');
+}
 function tuecherScreen() {
   if (!state.tk) tkLoad();
   if (tkFixedFill(state.tk.d) && state.tk.d.konzWeg === 'ml') {
@@ -918,18 +932,18 @@ function tuecherScreen() {
   return `<main class="page advisor-page tk-page">
     <div class="section-heading"><div><span class="eyebrow">Tücher-Kalkulator</span><h1>Netto pro Tuch</h1><p>Reine Materialkosten, ohne Personalaufwand. Werte bleiben nur in dieser Sitzung.</p></div></div>
     <section class="advisor-card">
-      <div class="tk-artikel"><div><strong>${escapeHtml(w.titel || 'Artikel')}</strong><small>${escapeHtml([w.size, G].filter(Boolean).join(' · '))}</small></div><button type="button" class="secondary-button compact" data-action="tk-wechseln">${w.wechseln ? 'Fertig' : 'Artikel wechseln'}</button></div>
-      ${w.wechseln ? `<div class="tk-konz">
+      ${tkArticleHeader(w.titel || 'Artikel', [w.size, G].filter(Boolean).join(' · '), 'tk-wechseln', Boolean(w.wechseln), 'tkWEdit', 'tkW')}
+      <div id="tkWEdit" ${w.wechseln ? 'class="tk-konz"' : 'hidden'}>${w.wechseln ? `
         ${tkSelect('data-tk-wprod', tkWipeProdukte().map(x => [x.id, x.name]), w.produktId, 'Artikel aus dem Sortiment')}
         ${wp && (wp.sizes || []).length > 1 ? tkSelect('data-tk-wsize', wp.sizes.map(z => [z, z]), w.size, 'Größe wählen') : ''}
         ${tkField('w.titel', 'Artikelname (frei änderbar)', '', {text:true, wide:true})}
         ${tkField('w.stueck', `Tücher je ${G}`, 'z. B. 100')}
-      </div>` : ''}
+      ` : ''}</div>
       ${t.vergleich ? tkUseHtml('w', 'einsatz') : ''}
       ${tkField('w.preis', `Nettopreis pro ${G} € *`, 'z. B. 5,00')}
       ${priceHint(wList, 'w.preis')}
       ${t.verwurf ? tkField('w.verworfen', `Verworfene Tücher je ${G}`, 'z. B. 5') : ''}
-      <div class="tk-big"><span>Netto pro Tuch</span><strong id="tkWBig">–</strong><small id="tkWStep"></small><small id="tkWNutz"></small></div>
+      ${tkPiecePrice('tkW')}
       ${t.vergleich ? tkUseHtml('w', 'wirkung') : ''}
       <details class="tk-more"><summary>Weitere Angaben (optional)</summary>${tkVertraulichHtml('w')}</details>
     </section>
@@ -939,13 +953,16 @@ function tuecherScreen() {
       <p class="tk-label">Verworfene Tücher berücksichtigen?</p>${tkSeg('verwurf', [[false, 'Nein'], [true, 'Ja']])}
       ${t.verwurf ? '<p class="tk-hint">Pro System die verworfenen Tücher je Gebinde eintragen. Der normale Stückpreis bleibt stehen, zusätzlich erscheinen die Kosten pro nutzbarem Tuch.</p>' : ''}
     </section>
-    ${t.vergleich ? `<section class="advisor-card"><h2>Selbst getränkte Tücher</h2>
+    ${t.vergleich ? `<section class="advisor-card" aria-label="Selbst getränkte Tücher">
+      ${tkArticleHeader(s.titel || 'Trockentuch-System', tkDryArticleMeta(s), 'tk-dry-wechseln', Boolean(s.wechseln), 'tkDEdit', 'tkD')}
+      <div id="tkDEdit" ${s.wechseln ? 'class="tk-konz"' : 'hidden'}>${s.wechseln ? `
+        <label class="tk-field"><span>Rolle bzw. Set</span>${tkSelect('data-tk-set-prod', tkSetProdukte().map(x => [x.id, x.name]), s.setId, 'Individuelle Rolle / individuelles Set')}</label>
+        ${setP && setP.sizes?.length > 1 ? `<label class="tk-field"><span>Setgröße</span>${tkSelect('data-tk-set-size', setP.sizes.map(z => [z,z]), setSize, 'Setgröße wählen')}</label>` : ''}
+        ${tkField('d.titel', 'Artikelname (frei änderbar)', 'z. B. ONE SYSTEM PLUS', {text:true, wide:true})}
+        ${tkField('d.stueck', 'Tücher je Rolle/Set', 'z. B. 100')}
+      ` : ''}</div>
       ${tkUseHtml('d', 'einsatz')}
-      <p class="tk-label">Rolle bzw. Set</p>
-      ${tkSelect('data-tk-set-prod', tkSetProdukte().map(x => [x.id, x.name]), s.setId, 'Aus dem Sortiment wählen oder unten frei eingeben')}
-      ${setP && setP.sizes?.length > 1 ? tkSelect('data-tk-set-size', setP.sizes.map(z => [z,z]), setSize, 'Setgröße wählen') : ''}
-      ${tkField('d.titel', 'Bezeichnung', 'z. B. ONE SYSTEM PLUS', {text:true, wide:true})}
-      <div class="tk-row">${tkField('d.stueck', 'Tücher je Rolle/Set', 'z. B. 100')}${tkField('d.preis', 'Nettopreis Rolle/Set €', 'z. B. 4,00')}</div>
+      ${tkField('d.preis', 'Nettopreis Rolle/Set €', 'z. B. 4,00')}
       ${priceHint(setList, 'd.preis')}
       <p class="tk-label">Einwegspender im Preis enthalten?</p>${tkSeg('d.spenderInkl', [['ja', 'Ja'], ['nein', 'Nein']])}
       ${s.spenderInkl === 'nein' ? `${tkField('d.spenderPreis', 'Zusätzlicher Spenderpreis je Befüllung €', 'z. B. 1,20')}<p class="tk-hint">Nur eintragen, wenn tatsächlich ein zusätzlicher Einwegspender anfällt – sonst 0.</p>` : ''}
@@ -954,7 +971,7 @@ function tuecherScreen() {
       ${tkField('d.fluidName', 'Bezeichnung', 'Produktname', {text:true, wide:true})}
       ${tkSeg('d.fluidTyp', [['konzentrat', 'Konzentrat'], ['rtu', 'gebrauchsfertige Flüssigkeit']])}
       ${ownFluidSizes.length ? `<p class="tk-label">Gebinde der Flüssigkeit</p>${tkSelect('data-tk-fluid-size', ownFluidSizes.map(x => [x, x]), s.fluidSize, 'Gebinde auswählen')}` : ''}
-      ${s.fluidTyp ? `<div class="tk-row">${tkField('d.fPreis', s.fluidTyp === 'konzentrat' ? 'Nettopreis Konzentratgebinde €' : 'Nettopreis Gebinde €', 'z. B. 10,00')}<div></div></div>
+      ${s.fluidTyp ? `${tkField('d.fPreis', s.fluidTyp === 'konzentrat' ? 'Nettopreis Konzentratgebinde €' : 'Nettopreis Gebinde €', 'z. B. 10,00')}
         ${s.fluidSize ? `<p class="tk-hint">Gebindeinhalt: ${escapeHtml(s.fluidSize)}</p>` : tkUnitField('d.fInhalt', 'd.fInhaltUnit', 'Inhalt des Gebindes', 'z. B. 1')}
         ${s.fluidSize ? priceHint(tkListPrice(fluP, s.fluidSize), 'd.fPreis') : ''}` : ''}
       ${fixedFill ? `
@@ -969,7 +986,7 @@ function tuecherScreen() {
           <p class="tk-hint">Nur zur Kostenrechnung. Steht die Konzentration nicht in Vol.-% fest, verwende stattdessen die tatsächliche Konzentratmenge in ml.</p>`}` : ''}
       ${s.fluidTyp === 'rtu' ? tkFillField('d') : ''}
       ${t.verwurf ? tkField('d.verworfen', 'Verworfene Tücher je Rolle/Set', 'z. B. 5') : ''}
-      <div class="tk-big"><span>Netto pro Tuch</span><strong id="tkDBig">–</strong><small id="tkDNutz"></small></div>
+      ${tkPiecePrice('tkD')}
       <ul class="tk-steps" id="tkDSteps"></ul>
       <p class="tk-warn" id="tkDOpen"></p>
       ${tkUseHtml('d', 'wirkung')}
@@ -1009,9 +1026,12 @@ function tkUpdateResult() {
   set('tkWStep', w.proTuch !== null ? `${tkMoney(w.preis)} ÷ ${w.stueck} Tücher = ${tkMoney4(w.proTuch)}` : (w.preis === null ? `Nettopreis pro ${tkGebindeW()} eintragen` : ''));
   set('tkWNutz', w.proNutzbar !== null ? `Pro nutzbarem Tuch: ${tkCents(w.proNutzbar)} (${w.nutzbar} nutzbar)` : '');
   if (d) {
+    set('tkDTitle', t.d.titel || 'Trockentuch-System');
+    set('tkDMeta', tkDryArticleMeta(t.d));
     set('tkDBig', d.proTuch !== null ? tkCents(d.proTuch) : '–');
+    set('tkDStep', d.proTuch !== null ? `${tkMoney4(d.befuellung)} ÷ ${d.stueck} Tücher = ${tkMoney4(d.proTuch)}` : (d.preis === null ? 'Nettopreis Rolle/Set eintragen' : ''));
     set('tkDNutz', d.proNutzbar !== null ? `Pro nutzbarem Tuch: ${tkCents(d.proNutzbar)} (${d.nutzbar} nutzbar)` : '');
-    const ul = document.getElementById('tkDSteps'); if (ul) ul.innerHTML = d.steps.map(x => `<li>${escapeHtml(x)}</li>`).join('');
+    const ul = document.getElementById('tkDSteps'); if (ul) ul.innerHTML = d.steps.filter(x => !x.startsWith('Netto pro Tuch:')).map(x => `<li>${escapeHtml(x)}</li>`).join('');
     set('tkDOpen', d.open.length ? 'Noch offen: ' + d.open.join(' · ') : '');
   }
   if (c) {
@@ -1129,7 +1149,13 @@ function tuecherBind() {
   }));
   document.querySelectorAll('[data-tk-check]').forEach(el => el.addEventListener('change', () => { setPath(el.dataset.tkCheck, el.checked); keep(); }));
   document.querySelectorAll('[data-tk-useprice]').forEach(b => b.addEventListener('click', () => { setPath(b.dataset.tkUseprice, b.dataset.val); keep(); }));
-  $('[data-action="tk-wechseln"]')?.addEventListener('click', () => { state.tk.w.wechseln = !state.tk.w.wechseln; tkSave(); keep(); });
+  for (const [action,side] of [['tk-wechseln','w'],['tk-dry-wechseln','d']]) {
+    const selector=`[data-action="${action}"]`;
+    $(selector)?.addEventListener('click', () => {
+      state.tk[side].wechseln = !state.tk[side].wechseln;
+      tkSave(); keep(); $(selector)?.focus({preventScroll:true});
+    });
+  }
   $('[data-tk-wprod]')?.addEventListener('change', e => {
     const w = state.tk.w; const p = PRODUCTS.find(x => x.id === e.target.value);
     w.produktId = e.target.value; w.preis = '';

@@ -738,6 +738,9 @@ a.tip-link{text-decoration:none;display:inline-block}
 .tk-artikel{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
 .tk-artikel strong{display:block;font-size:17px}
 .tk-artikel small{color:#5b6b7c}
+.tk-artikel>div{min-width:0;overflow-wrap:anywhere}
+.tk-artikel .compact{flex:none}
+.tk-big small:empty{display:none}
 .tk-big{margin:14px 0 4px;padding:16px;border-radius:14px;background:#e8f5ec;border:1px solid #b7dfc3;text-align:center}
 .tk-big span{display:block;font-size:13px;font-weight:800;color:#15803d;text-transform:uppercase;letter-spacing:.04em}
 .tk-big strong{display:block;font-size:34px;line-height:1.15;color:#0f3d22;margin:4px 0}
