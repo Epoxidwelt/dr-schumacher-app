@@ -436,6 +436,10 @@ async function tkDownloadPdf() {
       doc.text('Punkt = Merkmal trifft zu und ist belegt. Leeres Feld = nicht zutreffend oder nicht belegt.',mx+5,y);
       y+=4.5;
       doc.text('Die Wirksamkeit gilt für die auf Seite 1 angegebene Einwirkzeit und bei Konzentraten für die gewählte Konzentration.',mx,y);
+      if(sec.haccp) {
+        y+=4.5;
+        doc.text('HACCP: Produktinformation und Hygieneplan beachten. Keine pauschale Freigabe für Lebensmittelkontakt.',mx,y);
+      }
       y+=7;
     }
   }
@@ -1125,12 +1129,22 @@ function tkReportModel({includeInstitution=true,forExcel=false}={}) {
     ['Viruzid',/^Viruzid(?: \(.*\))?$/i],
     ['Sporizid',/^Sporizid(?: \(.*\))?$/i]
   ];
+  // Product-specific claims: DE PIF 100047, 100042 and Dr. Schumacher 2026 catalogue p. 54.
+  const sensitive=new Set(['descosept-sensitive-wipes','descosept-sensitive-wipes-xl']);
+  const alcoholFree=new Set(['cleanisept-wipes','cleanisept-wipes-maxi']);
+  const haccp=c=>!c.dry && (sensitive.has(c.x.produktId)||c.x.produktId==='cleanisept-wipes-maxi');
   const checklist=!forExcel && cols.length>1 ? {
     title:'Produktstärken im Vergleich',checklist:true,
+    haccp:cols.some(haccp),
     cols:['Merkmal',...cols.map(c=>c.label)],
     rows:[
       ['Gebrauchsfertig: kein Anmischen und Befüllen',...cols.map(c=>c.dry?'':'yes')],
       ['Rolle / Set und Flüssigkeit getrennt wählbar',...cols.map(c=>c.dry?'yes':'')],
+      ['Für geeignete patientennahe Flächen',...cols.map(c=>!c.dry && sensitive.has(c.x.produktId)?'yes':'')],
+      ['Alkoholfreie Formulierung',...cols.map(c=>!c.dry && alcoholFree.has(c.x.produktId)?'yes':'')],
+      ['HACCP-Hinweis in der Produktinformation',...cols.map(c=>haccp(c)?'yes':'')],
+      ['VAH-gelistet laut Hersteller',...cols.map(c=>!c.dry && (sensitive.has(c.x.produktId)||alcoholFree.has(c.x.produktId))?'yes':'')],
+
       ...spectrumRows.map(([name,pattern])=>[name,...cols.map(c=>pattern.test(c.use.spectrum)?'yes':'')])
     ].filter(row=>row.slice(1).includes('yes'))
   } : null;
