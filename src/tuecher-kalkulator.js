@@ -42,6 +42,54 @@ function tkUseHtml(side, part) {
     ? '<p class="tk-hint"><strong>Einsatz und Vorteil:</strong> '+escapeHtml(x.use)+'</p>'
     : '<div class="tk-hint" id="tkUse-'+side+'"><strong>'+escapeHtml(x.spectrum)+'</strong><br>'+escapeHtml(x.time)+'</div>';
 }
+let tkXlsxLoader;
+function tkLoadXlsx() {
+  if (window.XLSX?.writeFile) return Promise.resolve(window.XLSX);
+  if (!tkXlsxLoader) tkXlsxLoader = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'vendor/xlsx.mini.min.js';
+    script.onload = () => window.XLSX?.writeFile ? resolve(window.XLSX) : reject(new Error('Excel-Modul nicht verfügbar'));
+    script.onerror = () => reject(new Error('Excel-Modul nicht verfügbar'));
+    document.head.appendChild(script);
+  }).catch(error => { tkXlsxLoader = null; throw error; });
+  return tkXlsxLoader;
+}
+function tkXlsxValue(label, value) {
+  // Numerische Beträge sind weiterverwendbar. Namen und Rechenwege bleiben Text.
+  if (!/^(Netto|Materialkosten|Kosten je|Flüssigkeitskosten|Einwegspender|Tücher je|Verworfene Tücher)/.test(label)) return value;
+  const m = /^(\d+(?:\.\d{3})*(?:,\d+)?)\s*(€|ct)?$/.exec(value);
+  if (!m) return value;
+  const n = Number(m[1].replace(/\./g, '').replace(',', '.'));
+  const z = m[2] === '€' ? '#,##0.00## "€"' : m[2] === 'ct' ? '#,##0.00 "ct"' : '0';
+  return Number.isFinite(n) ? {t:'n', v:n, z} : value;
+}
+async function tkDownloadExcel(button) {
+  // Gleiche freigegebene Daten wie in der PDF-Vorschau; keine versteckten Tabellen.
+  const model = tkReportModel();
+  button.disabled = true;
+  try {
+    const XLSX = await tkLoadXlsx();
+    const rows = [[model.title]];
+    model.sections.forEach(sec => {
+      rows.push([], [sec.title]);
+      if (sec.cols) rows.push(sec.cols);
+      if (sec.rows) sec.rows.forEach(([label, ...values]) => rows.push([label, ...values.map(value => tkXlsxValue(label, value))]));
+      if (sec.list) sec.list.forEach(value => rows.push([value]));
+    });
+    const sheet = XLSX.utils.aoa_to_sheet(rows);
+    sheet['!cols'] = [{wch:66},{wch:54},{wch:54}];
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, 'Tücher-Kalkulation');
+    XLSX.writeFile(book, tkFilename().replace(/\.pdf$/, '.xlsx'));
+  } catch (error) {
+    alert('Excel-Download nicht möglich. Bitte lade die App online neu und versuche es erneut.');
+  } finally { button.disabled = false; }
+}
+function tkVertraulichHtml(side) {
+  const x = state.tk[side];
+  return `<label class="tk-check"><input type="checkbox" data-tk-check="${side}.vertraulich" ${x.vertraulich ? 'checked' : ''}> Vertrauliche Bestandsdaten des Kunden</label>
+    ${x.vertraulich ? `<label class="tk-check tk-sub"><input type="checkbox" data-tk-check="${side}.freigabe" ${x.freigabe ? 'checked' : ''}> Ausdrücklich für PDF und Excel freigegeben</label><p class="tk-hint">Ohne Freigabe bleiben die Zahlen in beiden Dateien ausgeblendet.</p>` : ''}`;
+}
 function tkCompetitionDefault() {
   return { typ:'rtu', hersteller:'', titel:'', stueck:'', preis:'', spenderInkl:'ja', spenderPreis:'',
     fluidName:'', fluidTyp:'', fPreis:'', fInhalt:'', fInhaltUnit:'l', fuell:'', fuellUnit:'l',
@@ -85,7 +133,7 @@ function tkCompetitionCard() {
       <div class="tk-big"><span>Wettbewerber · Netto pro Tuch</span><strong id="tkCBig">–</strong><small id="tkCNutz"></small></div>
       <ul class="tk-steps" id="tkCSteps"></ul>
       <p class="tk-warn" id="tkCOpen"></p>
-      <label class="tk-check"><input type="checkbox" data-tk-check="c.freigabe" ${c.freigabe ? 'checked' : ''}> Wettbewerbsdaten ins Kunden-PDF übernehmen</label>
+      <label class="tk-check"><input type="checkbox" data-tk-check="c.freigabe" ${c.freigabe ? 'checked' : ''}> Wettbewerbsdaten in PDF und Excel übernehmen</label>
       <p class="tk-hint">Standardmäßig nur für deine interne Rechnung. Wirksamkeit und Eignung werden nicht abgeleitet.</p>` : ''}
   </section>`;
 }
@@ -304,11 +352,11 @@ function tuecherScreen() {
       <details class="tk-more"><summary>Weitere Angaben (optional)</summary>${tkVertraulichHtml('d')}</details>
     </section>` : ''}
     ${tkCompetitionCard()}
-    <section class="advisor-card"><h2>Kunden-PDF</h2>
+    <section class="advisor-card"><h2>Kunden-Export</h2>
       ${tkField('klinik', 'Klinik / Einrichtung (optional)', '', {text:true, wide:true})}
       <label class="tk-check"><input type="checkbox" data-tk-check="beispiel" ${t.beispiel ? 'checked' : ''}> Beispielrechnung (angenommene Werte, kein Kundenvergleich)</label>
       <p class="tk-label">Vorschau A4</p><div id="tkPreview"></div>
-      <div class="acq-send-actions"><button type="button" class="primary-button" data-action="tk-pdf">PDF herunterladen</button><button type="button" class="secondary-button" data-action="tk-clear">Alles löschen</button></div>
+      <div class="acq-send-actions"><button type="button" class="primary-button" data-action="tk-pdf">PDF herunterladen</button><button type="button" class="secondary-button" data-action="tk-excel">Excel herunterladen</button><button type="button" class="secondary-button" data-action="tk-clear">Alles löschen</button></div>
       <p class="tk-hint">Dateiname: ${tkFilename()}</p>
     </section>
     <section class="advisor-card"><h2>Anschreiben</h2>
@@ -316,7 +364,7 @@ function tuecherScreen() {
       <p class="tk-label">Betreff</p><p class="tk-betreff">${escapeHtml(TK_BETREFF)}</p>
       <textarea class="tk-mail" id="tkMail" rows="8" readonly></textarea>
       <div class="acq-send-actions"><button type="button" class="primary-button" data-action="tk-copy">Anschreiben kopieren</button></div>
-      <p class="tk-hint">Die App sendet nichts. Bitte das heruntergeladene PDF in deinem Mailprogramm selbst anhängen.</p>
+      <p class="tk-hint">Die App sendet nichts. Hänge das PDF, die Excel-Datei oder beide Dateien in deinem Mailprogramm an.</p>
     </section>
   </main>`;
 }
@@ -346,12 +394,16 @@ function tkUpdateResult() {
     const ul = document.getElementById('tkCSteps'); if (ul) ul.innerHTML = c.steps.map(x => '<li>' + escapeHtml(x) + '</li>').join('');
     let open = c.open?.length ? 'Noch offen: ' + c.open.join(' · ') : '';
     if (t.c.freigabe && (!t.c.titel.trim() || c.proTuch === null || Object.keys(c.err).length)) {
-      open += (open ? ' · ' : '') + 'Für das PDF bitte den Produktnamen und gültige Kalkulationswerte eingeben.';
+      open += (open ? ' · ' : '') + 'Für den Export bitte den Produktnamen und gültige Kalkulationswerte eingeben.';
     }
     set('tkCOpen', open);
   }
   document.getElementById('tkPreview').innerHTML = tkPreviewHtml(tkReportModel());
-  const m = tkAnschreiben(); const ta = document.getElementById('tkMail'); if (ta) ta.value = m.body;
+  const m = tkAnschreibenExport(); const ta = document.getElementById('tkMail'); if (ta) ta.value = m.body;
+}
+function tkAnschreibenExport() {
+  const m = tkAnschreiben();
+  return { ...m, body: m.body.replace('Der Rechenweg steht in der PDF.', 'Der Rechenweg steht in der beigefügten Kalkulation.') };
 }
 function tuecherBind() {
   if (state.screen !== 'tuecher') return;
@@ -415,8 +467,9 @@ function tuecherBind() {
   });
   document.querySelectorAll('.tk-more').forEach((dd, i) => { if ((state.tkOpen || {})[i]) dd.open = true; dd.addEventListener('toggle', () => { state.tkOpen = state.tkOpen || {}; state.tkOpen[i] = dd.open; }); });
   $('[data-action="tk-pdf"]')?.addEventListener('click', () => tkDownloadPdf());
+  $('[data-action="tk-excel"]')?.addEventListener('click', e => tkDownloadExcel(e.currentTarget));
   $('[data-action="tk-copy"]')?.addEventListener('click', async e => {
-    const m = tkAnschreiben(); const txt = `Betreff: ${m.subject}\n\n${m.body}`; const btn = e.currentTarget;
+    const m = tkAnschreibenExport(); const txt = `Betreff: ${m.subject}\n\n${m.body}`; const btn = e.currentTarget;
     try { await navigator.clipboard.writeText(txt); }
     catch (err) { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (x) {} ta.remove(); }
     btn.textContent = 'Kopiert ✓'; setTimeout(() => { btn.textContent = 'Anschreiben kopieren'; }, 2000);
