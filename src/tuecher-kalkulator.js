@@ -42,6 +42,98 @@ function tkUseHtml(side, part) {
     ? '<p class="tk-hint"><strong>Einsatz und Vorteil:</strong> '+escapeHtml(x.use)+'</p>'
     : '<div class="tk-hint" id="tkUse-'+side+'"><strong>'+escapeHtml(x.spectrum)+'</strong><br>'+escapeHtml(x.time)+'</div>';
 }
+const tkBrand = { blue:[16,36,67], green:[68,173,69], pale:[237,246,238], muted:[79,99,117], line:[218,228,235] };
+const tkAdvantages = {
+  'descosept-sensitive-wipes':'Gebrauchsfertiges Flowpack. Die Faltung erleichtert die Einzelentnahme.',
+  'descosept-sensitive-wipes-xl':'Gebrauchsfertig im XL-Format (17,5 × 36 cm) für mittelgroße Flächen.',
+  'cleanisept-wipes':'Alkoholfreie, gebrauchsfertige Tücher für geeignete Oberflächen.',
+  'cleanisept-wipes-maxi':'Alkoholfreie, gebrauchsfertige Tücher für geeignete alkoholempfindliche Oberflächen.',
+  'cleanisept-wipes-forte':'Alkoholfreie, gebrauchsfertige Tücher mit breitem Wirkspektrum.',
+  'cleanisept-wipes-forte-maxi':'Alkoholfreie Maxi-Tücher mit breitem Wirkspektrum.'
+};
+function tkRtuAdvantage(x) {
+  return tkAdvantages[x.produktId] || (x.produktId ? 'Gebrauchsfertig, ohne Ansetzen oder Befüllen.' : 'Nicht hinterlegt.');
+}
+function tkDryAdvantage(d) {
+  return tkFixedFill(d) ? 'Alkoholfreie Flächendesinfektion. Einwegset mit enthaltener Tuchrolle.' : 'Befüllung mit einer für das System geeigneten Lösung.';
+}
+function tkIsPriceCell(value) {
+  return typeof value === 'string' && /^\d+(?:\.\d{3})*(?:,\d+)?\s*(?:€|ct)(?:\s+je Befüllung)?$/.test(value);
+}
+function tkPreviewHtml(m) {
+  const logo = '<img src="public/assets/dr-schumacher-logo.png" alt="Dr. Schumacher" width="138">';
+  const who = state.tk.absender.trim();
+  return `<div class="tk-paper tk-branded-export">
+    <div class="tk-export-head"><div><h2>${escapeHtml(m.title)}</h2><p class="tk-paper-sub">${who ? 'Erstellt von '+escapeHtml(who)+' · ' : ''}Dr. Schumacher GmbH</p></div>${logo}</div>
+    ${m.sections.map(sec => {
+      const cls = sec.cols ? ' tk-export-compare' : '';
+      const cols = sec.cols ? '<colgroup><col style="width:24%">'+sec.cols.slice(1).map(()=>'<col style="width:'+(76/(sec.cols.length-1))+'%">').join('')+'</colgroup>' : '<colgroup><col style="width:38%"><col style="width:62%"></colgroup>';
+      return `<h3>${escapeHtml(sec.title)}</h3>
+        ${sec.rows ? `<div class="tk-export-scroll" ${sec.cols ? 'tabindex="0" role="region" aria-label="Vergleichstabelle"' : ''}>
+          <table class="tk-export-table${cls}">${cols}
+            ${sec.cols ? `<thead><tr>${sec.cols.map(c=>'<th scope="col">'+escapeHtml(c)+'</th>').join('')}</tr></thead>` : ''}
+            <tbody>${sec.rows.map(([label,...values])=>`<tr><th scope="row">${escapeHtml(label)}</th>${values.map(v=>`<td class="${tkIsPriceCell(v) ? 'tk-export-price' : ''}">${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody>
+          </table>
+        </div>` : ''}
+        ${sec.list ? `<ul>${sec.list.map(x=>'<li>'+escapeHtml(x)+'</li>').join('')}</ul>` : ''}`;
+    }).join('')}
+  </div>`;
+}
+async function tkDownloadPdf() {
+  if (!window.jspdf) { alert('PDF-Funktion nicht verfügbar. Bitte lade die App online neu.'); return; }
+  const m = tkReportModel();
+  const wide = m.sections.some(sec=>sec.cols?.length > 2);
+  const doc = new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:wide ? 'landscape' : 'portrait'});
+  const pw=doc.internal.pageSize.getWidth(), ph=doc.internal.pageSize.getHeight(), mx=13, width=pw-2*mx;
+  const {blue,green,pale,muted,line}=tkBrand;
+  const logo=await logoDataUrl();
+  let y=18;
+  doc.setFillColor(...green); doc.rect(mx,8,18,1.3,'F');
+  doc.setFont('helvetica','normal'); doc.setFontSize(19); doc.setTextColor(...blue);
+  const title=doc.splitTextToSize(m.title,width-(logo ? 48 : 0));
+  doc.text(title,mx,y); if (logo) doc.addImage(logo,'PNG',pw-mx-37,9,37,13.3);
+  y+=7+(title.length-1)*7;
+  doc.setFontSize(9); doc.setTextColor(...muted);
+  const who=state.tk.absender.trim();
+  doc.text((who ? 'Erstellt von '+who+' · ' : '') + 'Dr. Schumacher GmbH',mx,y);
+  y+=7;
+  for (const sec of m.sections) {
+    if (y>ph-(sec.list ? 25 : 30)) { doc.addPage(); y=15; }
+    doc.setFont('helvetica','normal'); doc.setFontSize(11); doc.setTextColor(...blue);
+    doc.text(sec.title,mx,y); y+=2;
+    const cols={};
+    if (sec.cols) {
+      cols[0]={cellWidth:width*.24};
+      for (let j=1;j<sec.cols.length;j++) cols[j]={cellWidth:width*.76/(sec.cols.length-1)};
+    } else if (sec.rows) { cols[0]={cellWidth:width*.38}; cols[1]={cellWidth:width*.62}; }
+    else { cols[0]={cellWidth:8}; cols[1]={cellWidth:width-8}; }
+    const body=sec.rows || sec.list.map(x=>['•',x]);
+    const opts={startY:y, margin:{left:mx,right:mx,top:15,bottom:13}, theme:'grid', tableWidth:width,
+      body, columnStyles:cols, styles:{font:'helvetica',fontStyle:'normal',fontSize:wide?9:9.5,textColor:blue,lineColor:line,lineWidth:.12,cellPadding:{top:wide ? .7 : 1.2,bottom:wide ? .7 : 1.2,left:2.7,right:2.7},overflow:'linebreak',valign:'top'},
+      rowPageBreak:'avoid',
+      didParseCell: e=>{
+        if(e.section==='body') {
+          if(e.row.index%2===0 && sec.rows) e.cell.styles.fillColor=[247,250,252];
+          if(e.column.index===0 && sec.rows) e.cell.styles.textColor=muted;
+          if(e.column.index>0 && tkIsPriceCell(e.cell.raw)) {
+            e.cell.styles.fontStyle='bold';e.cell.styles.halign='right';e.cell.styles.fillColor=pale;
+          }
+        }
+      }};
+    if(sec.cols) {
+      opts.head=[sec.cols];
+      opts.headStyles={fillColor:blue,textColor:255,fontStyle:'normal',lineColor:line,lineWidth:.12};
+    }
+    doc.autoTable(opts);
+    y=doc.lastAutoTable.finalY+(wide?4.7:6);
+  }
+  const pages=doc.getNumberOfPages();
+  for(let i=1;i<=pages;i++){
+    doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...muted);
+    doc.text('Seite '+i+' von '+pages,pw-mx,ph-5,{align:'right'});
+  }
+  doc.save(tkFilename());
+}
 function tkFixedFill(d) {
   return d.setId === 'one-system-plus' && tkOptisal(d);
 }
@@ -88,21 +180,71 @@ function tkExcelScenarioSheet(XLSX, calc) {
   sheet['!cols'] = [{wch:66},{wch:30}];
   return sheet;
 }
-function tkWriteScenarioWorkbook(XLSX, book, filename) {
-  // SheetJS Community Edition schreibt keine Datenvalidierung: ergänze sie im exportierten OOXML.
+function tkWriteBrandedWorkbook(XLSX,book,filename,rowStyles,scenario) {
   const raw = XLSX.write(book,{type:'array',bookType:'xlsx'});
   const zip = XLSX.CFB.read(new Uint8Array(raw),{type:'array'});
-  const path = XLSX.CFB.find(zip,'/xl/worksheets/sheet2.xml');
-  if (!path) throw new Error('Das Rechenblatt konnte nicht gefunden werden.');
-  const xml = new TextDecoder().decode(path.content);
-  const validation = '<dataValidations count="1"><dataValidation type="list" allowBlank="1" showErrorMessage="1" errorStyle="stop" sqref="B3"><formula1>"1 %,2 %"</formula1></dataValidation></dataValidations>';
-  const content = new TextEncoder().encode(xml.replace('</sheetData>','</sheetData>'+validation));
-  path.content = content; path.size = content.length;
+  const parser=new DOMParser(), serializer=new XMLSerializer(), enc=new TextEncoder(), dec=new TextDecoder();
+  const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const read=(name)=>{
+    const part=XLSX.CFB.find(zip,name);
+    if(!part) throw new Error('Bestandteil der Excel-Datei fehlt.');
+    const doc=parser.parseFromString(dec.decode(part.content),'application/xml');
+    if(doc.getElementsByTagName('parsererror').length) throw new Error('Excel-Teil ist nicht lesbar.');
+    return {part,doc};
+  };
+  const save=({part,doc})=>{part.content=enc.encode(serializer.serializeToString(doc));part.size=part.content.length;};
+  const add=(parent,name,attrs={})=>{
+    const child=parent.ownerDocument.createElementNS(ns,name);
+    for(const [k,v] of Object.entries(attrs)) child.setAttribute(k,String(v));
+    parent.appendChild(child);return child;
+  };
+  const styles=read('/xl/styles.xml'), sd=styles.doc;
+  const fonts=sd.getElementsByTagName('fonts')[0], fills=sd.getElementsByTagName('fills')[0], xfs=sd.getElementsByTagName('cellXfs')[0];
+  const count=el=>el.setAttribute('count',String(el.children.length));
+  const colors={blue:'FF102443',green:'FF44AD45',pale:'FFEDF6EE',soft:'FFF4F8FA',white:'FFFFFFFF'};
+  const font=(size,color,bold=false)=>{
+    const i=fonts.children.length, f=add(fonts,'font');
+    if(bold) add(f,'b');
+    add(f,'sz',{val:size});add(f,'color',{rgb:color});add(f,'name',{val:'Calibri'});count(fonts);return i;
+  };
+  const fill=color=>{
+    const i=fills.children.length, f=add(add(fills,'fill'),'patternFill',{patternType:'solid'});
+    add(f,'fgColor',{rgb:color});add(f,'bgColor',{indexed:64});count(fills);return i;
+  };
+  const normal=font(11,colors.blue), price=font(11,colors.blue,true), heading=font(11,colors.white), title=font(15,colors.blue);
+  const filled={body:0,band:fill(colors.soft),price:fill(colors.pale),head:fill(colors.blue),title:fill(colors.pale)};
+  const map=new Map(), original=[...xfs.children];
+  const style=(base,role)=>{
+    const key=base+':'+role; if(map.has(key)) return map.get(key);
+    const idx=xfs.children.length, x=(original[base] || original[0]).cloneNode(true);
+    x.setAttribute('fontId',String(role==='price' ? price : role==='head' ? heading : role==='title' ? title : normal));
+    x.setAttribute('fillId',String(filled[role]));x.setAttribute('applyFont','1');x.setAttribute('applyFill','1');x.setAttribute('applyAlignment','1');
+    const old=x.getElementsByTagName('alignment')[0];if(old)old.remove();
+    add(x,'alignment',{vertical:'top',horizontal:role==='price'?'right':'left',wrapText:'1'});
+    xfs.appendChild(x);map.set(key,idx);count(xfs);return idx;
+  };
+  for(let i=0;i<book.SheetNames.length;i++){
+    const sheet=read('/xl/worksheets/sheet'+(i+1)+'.xml'), doc=sheet.doc;
+    for(const cell of doc.getElementsByTagName('c')){
+      const ref=cell.getAttribute('r');
+      const n=Number(ref.replace(/^[A-Z]+/,''));
+      const role=i===0 ? (rowStyles.prices.has(ref) ? 'price' : rowStyles.head.has(n) ? 'head' : n===1 ? 'title' : n%2===0 ? 'band' : 'body')
+        : (/^B(?:7|9|10|11|13)$/.test(ref) ? 'price' : n===1 ? 'title' : n===3 ? 'head' : n%2===0 ? 'band' : 'body');
+      cell.setAttribute('s',String(style(Number(cell.getAttribute('s')||'0'),role)));
+    }
+    if(i===1 && scenario){
+      const dv=doc.createElementNS(ns,'dataValidations');dv.setAttribute('count','1');
+      const rule=add(dv,'dataValidation',{type:'list',allowBlank:1,showErrorMessage:1,errorStyle:'stop',sqref:'B3'});
+      add(rule,'formula1').textContent='"1 %,2 %"';
+      const data=doc.getElementsByTagName('sheetData')[0];data.after(dv);
+    }
+    save(sheet);
+  }
+  save(styles);
   const result = XLSX.CFB.write(zip,{type:'array',fileType:'zip',compression:true});
   const url = URL.createObjectURL(new Blob([result],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
-  const link = document.createElement('a');
-  link.href = url; link.download = filename; document.body.appendChild(link);
-  link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+  const link=document.createElement('a');link.href=url;link.download=filename;
+  document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
 }
 let tkXlsxLoader;
 function tkLoadXlsx() {
@@ -132,22 +274,39 @@ async function tkDownloadExcel(button) {
   button.disabled = true;
   try {
     const XLSX = await tkLoadXlsx();
-    const rows = [[model.title]];
+    const columns = Math.max(2,...model.sections.map(sec=>sec.cols?.length||2));
+    const blank=()=>Array(columns-1).fill(' ');
+    const rows = [[model.title,...blank()]];
+    const head=new Set(), prices=new Set();
+    const row=(entry,isHead=false)=>{
+      rows.push(entry);
+      if(isHead) head.add(rows.length);
+    };
     model.sections.forEach(sec => {
-      rows.push([], [sec.title]);
-      if (sec.cols) rows.push(sec.cols);
-      if (sec.rows) sec.rows.forEach(([label, ...values]) => rows.push([label, ...values.map(value => tkXlsxValue(label, value))]));
-      if (sec.list) sec.list.forEach(value => rows.push([value]));
+      rows.push([]);
+      row([sec.title,...blank()],true);
+      if (sec.cols) row(sec.cols,true);
+      if (sec.rows) sec.rows.forEach(([label, ...values]) => {
+        values.forEach((value,i)=> {if(tkIsPriceCell(value))prices.add(XLSX.utils.encode_cell({r:rows.length,c:i+1}));});
+        row([label, ...values.map(value => tkXlsxValue(label, value))]);
+      });
+      if (sec.list) sec.list.forEach(value => row([value]));
     });
     const sheet = XLSX.utils.aoa_to_sheet(rows);
-    sheet['!cols'] = [{wch:66},{wch:54},{wch:54},{wch:54}];
+    sheet['!cols'] = [{wch:41},...Array.from({length:columns-1},()=>({wch:columns>2?39:83}))];
+    sheet['!rows'] = rows.map((r,i)=>{
+      const lines=Math.max(1,...r.map((v,j)=>{
+        const str=(typeof v==='string' ? v : '');
+        const width=j===0?37:columns>2?35:77;
+        return Math.ceil(str.length/width);
+      }));
+      return { hpt:i===0?25:Math.max(17,lines*14+4) };
+    });
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, sheet, 'Tücher-Kalkulation');
     const filename = tkFilename().replace(/\.pdf$/, '.xlsx');
-    if (scenario) {
-      XLSX.utils.book_append_sheet(book, tkExcelScenarioSheet(XLSX,scenario), 'Konzentration wählen');
-      tkWriteScenarioWorkbook(XLSX, book, filename);
-    } else XLSX.writeFile(book, filename);
+    if (scenario) XLSX.utils.book_append_sheet(book, tkExcelScenarioSheet(XLSX,scenario), 'Konzentration wählen');
+    tkWriteBrandedWorkbook(XLSX, book, filename, {head,prices},scenario);
   } catch (error) {
     alert('Excel-Download nicht möglich. Bitte lade die App online neu und versuche es erneut.');
   } finally { button.disabled = false; }
@@ -264,10 +423,10 @@ function tkSkuName(x, fallback) { return [x.titel.trim() || fallback,x.size].fil
 function tkCompactReport(t, w, d, head, showW, showD) {
   const sections = [{ title:'Grundlage', rows:head }];
   const ready = [];
-  if (showW) ready.push({label:tkSkuName(t.w,'Vorgetränkte Tücher'), calc:w});
+  if (showW) ready.push({label:tkSkuName(t.w,'Vorgetränkte Tücher'), calc:w, advantage:tkRtuAdvantage(t.w)});
   tkRtuSlots.forEach(k => {
     const x=t[k];
-    if (x.on && x.produktId && (!x.vertraulich || x.freigabe)) ready.push({label:tkSkuName(x,'Gebrauchsfertige Tücher'),calc:tkCalcCompetition(x)});
+    if (x.on && x.produktId && (!x.vertraulich || x.freigabe)) ready.push({label:tkSkuName(x,'Gebrauchsfertige Tücher'),calc:tkCalcCompetition(x),advantage:tkRtuAdvantage(x)});
   });
   const val=(x, fmt) => x !== null ? fmt(x) : '–';
   if (ready.length) {
@@ -275,7 +434,8 @@ function tkCompactReport(t, w, d, head, showW, showD) {
     const rows=[
       row('Tücher je Packung',m=>val(m.stueck,String)),
       row('Nettopreis Packung',m=>val(m.preis,tkMoney)),
-      row('Netto pro Tuch',m=>val(m.proTuch,tkCents))
+      row('Netto pro Tuch',m=>val(m.proTuch,tkCents)),
+      ['Vorteile',...ready.map(x=>x.advantage)]
     ];
     if (t.verwurf) rows.push(row('Verworfene Tücher',m=>val(m.verworfen,String)),row('Netto pro nutzbarem Tuch',m=>val(m.proNutzbar,tkCents)));
     sections.push({title:'Gebrauchsfertige Tücher',cols:['',...ready.map(x=>x.label)],rows});
@@ -304,6 +464,7 @@ function tkCompactManual(title, x, m, fixed) {
     if (fixed) rows.push(['Begrenzt viruzid PLUS',tkUse('d').time]);
   } else rows.push(['Nettopreis Packung',m.preis === null ? '–' : tkMoney(m.preis)]);
   rows.push(['Netto pro Tuch',m.proTuch === null ? '–' : tkCents(m.proTuch)]);
+  if (title === 'Selbst getränkte Tücher') rows.push(['Vorteile',tkDryAdvantage(x)]);
   if (state.tk.verwurf && m.proNutzbar !== null) rows.push(['Netto pro nutzbarem Tuch', tkCents(m.proNutzbar)]);
   return {title, rows};
 }
@@ -442,10 +603,10 @@ function tkReportModel() {
   const showD = d && (!t.d.vertraulich || t.d.freigabe);
   const sections = [];
   const wUse = tkUse('w'); const dUse = tkUse('d');
-  const useRows = x => [['Einsatz und Vorteil', x.use]];
+  const useRows = x => [['Einsatz', x.use]];
   const efficacyRows = x => [['Wirkspektrum', x.spectrum], ['Einwirkzeit', x.time]];
   const head = [['Datum', new Date().toLocaleDateString('de-DE', {day:'2-digit', month:'2-digit', year:'numeric'})]];
-  if (t.klinik.trim()) head.push(['Einrichtung', t.klinik.trim()]);
+  head.push(['Klinik / Einrichtung', '']);
   if (tkRtuSlots.some(k => t[k].on && t[k].produktId)) return tkCompactReport(t,w,d,head,showW,showD);
   sections.push({ title:'Grundlage', rows: head });
   const wName = [t.w.titel.trim() || 'Vorgetränkte Tücher', t.w.size].filter(Boolean).join(' · ');
@@ -469,12 +630,13 @@ function tkReportModel() {
   };
   const notes = [];
   if (!d) {
-    if (showW) { sections.push({ title:'Vorgetränkte Tücher', rows: [wRows()[0], ...useRows(wUse), ...wRows().slice(1), ...efficacyRows(wUse)] }); if (w.steps.length) sections.push({ title:'Rechenweg', list: w.steps }); }
+    if (showW) { sections.push({ title:'Vorgetränkte Tücher', rows: [wRows()[0], ...useRows(wUse), ['Vorteile',tkRtuAdvantage(t.w)], ...wRows().slice(1), ...efficacyRows(wUse)] }); if (w.steps.length) sections.push({ title:'Rechenweg', list: w.steps }); }
   } else if (showW && showD) {
     const a = wRows(), b = dRows();
     const cmp = [
       ['Artikel', wName, dName || 'Trockentuch-System'],
-      ['Einsatz und Vorteil', wUse.use, dUse.use],
+      ['Einsatz', wUse.use, dUse.use],
+      ['Vorteile', tkRtuAdvantage(t.w), tkDryAdvantage(t.d)],
       ['Tücher je Gebinde', a[1][1], b[1][1]],
       ['Nettopreis je Gebinde/Befüllung', a[2][1], d.befuellung !== null ? tkMoney4(d.befuellung) + ' je Befüllung' : 'nicht berechenbar'],
       ['Netto pro Tuch', a[3][1], d.proTuch !== null ? tkCents(d.proTuch) : 'nicht berechenbar']
@@ -487,8 +649,8 @@ function tkReportModel() {
     sections.push({ title:'Selbst getränktes Trockentuch-System', rows: b });
     if (d.steps.length) sections.push({ title:'Rechenweg selbst getränkt', list: d.steps });
   } else {
-    if (showW) { sections.push({ title:'Vorgetränkte Tücher', rows: [wRows()[0], ...useRows(wUse), ...wRows().slice(1), ...efficacyRows(wUse)] }); if (w.steps.length) sections.push({ title:'Rechenweg', list: w.steps }); }
-    if (showD) { sections.push({ title:'Selbst getränktes Trockentuch-System', rows: [dRows()[0], ...useRows(dUse), ...dRows().slice(1), ...efficacyRows(dUse)] }); if (d.steps.length) sections.push({ title:'Rechenweg', list: d.steps }); }
+    if (showW) { sections.push({ title:'Vorgetränkte Tücher', rows: [wRows()[0], ...useRows(wUse), ['Vorteile',tkRtuAdvantage(t.w)], ...wRows().slice(1), ...efficacyRows(wUse)] }); if (w.steps.length) sections.push({ title:'Rechenweg', list: w.steps }); }
+    if (showD) { sections.push({ title:'Selbst getränktes Trockentuch-System', rows: [dRows()[0], ...useRows(dUse), ['Vorteile',tkDryAdvantage(t.d)], ...dRows().slice(1), ...efficacyRows(dUse)] }); if (d.steps.length) sections.push({ title:'Rechenweg', list: d.steps }); }
     notes.push('Ein Vergleich mit dem Bestandssystem wird nicht ausgegeben, da dessen Daten vertraulich sind.');
   }
   if (!showW && !d) notes.push('Die Daten sind als vertraulich markiert und werden nicht ausgegeben.');
@@ -582,9 +744,8 @@ function tuecherScreen() {
     </section>` : ''}
     ${tkCompetitionCard()}
     <section class="advisor-card"><h2>Kunden-Export</h2>
-      ${tkField('klinik', 'Klinik / Einrichtung (optional)', '', {text:true, wide:true})}
       <label class="tk-check"><input type="checkbox" data-tk-check="beispiel" ${t.beispiel ? 'checked' : ''}> Beispielrechnung (angenommene Werte, kein Kundenvergleich)</label>
-      <p class="tk-label">Vorschau A4</p><div id="tkPreview"></div>
+      <p class="tk-label">Kundenvorschau</p><div id="tkPreview"></div>
       <div class="acq-send-actions"><button type="button" class="primary-button" data-action="tk-pdf">PDF herunterladen</button><button type="button" class="secondary-button" data-action="tk-excel">Excel herunterladen</button><button type="button" class="secondary-button" data-action="tk-clear">Alles löschen</button></div>
       <p class="tk-hint">Dateiname: ${tkFilename()}</p>
     </section>
