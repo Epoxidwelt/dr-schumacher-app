@@ -6550,20 +6550,28 @@ function allTipsForBranche() {
   });
   return out;
 }
+// Tipps, die unabhängig von der Branche immer gelten (nur Außendienst).
+function globalSalesTipsHtml() {
+  if (state.activeProfile !== 'sales') return '';
+  return Object.entries(COMPETITOR_COMPANY_NOTICES).map(([id, n]) => `<div class="tipps-row tipps-row-ask">💶 <span><strong>Argument Versandkosten:</strong> ${escapeHtml(n.text)} <small>Stand ${escapeHtml(n.date)}, ohne Gewähr</small></span></div>`).join('');
+}
 function tippsBanner() {
   if (state.customerMode || inMesseContext()) return '';
   const klinik = isKlinikBranche(state.aktBranche);
-  if (!tippsBrancheAktiv() && !klinik) return '';
+  const global = globalSalesTipsHtml();
+  if (!tippsBrancheAktiv() && !klinik && !global) return '';
   const list = tippsBrancheAktiv() ? allTipsForBranche() : [];
   const rows = [];
+  if (global) rows.push(global);
   if (klinik) rows.push(`<div class="tipps-row tipps-row-ask">🏥 <span><strong>Immer fragen:</strong> Wer ist aktuell als Gebäudereiniger im Haus tätig? <small>Im CRM-Eintrag speichern.</small></span></div>`);
   list.forEach(({p, t}) => rows.push(`<button type="button" class="tipps-row" data-product="${p.id}">💡 <span><strong>${escapeHtml(t.titel)}</strong><small>${escapeHtml(p.name)}</small></span><b>›</b></button>`));
-  return `<section class="tipps-banner tipps-list"><div class="tipps-head"><span class="tipps-icon">💡</span><strong>Tipps für ${escapeHtml(state.aktBranche)}</strong>${list.length ? '<button type="button" class="tipps-more" data-action="open-tipps">Alle Details ›</button>' : ''}</div>${rows.join('')}</section>`;
+  return `<section class="tipps-banner tipps-list"><div class="tipps-head"><span class="tipps-icon">💡</span><strong>Tipps${state.aktBranche ? ' für ' + escapeHtml(state.aktBranche) : ''}</strong>${list.length ? '<button type="button" class="tipps-more" data-action="open-tipps">Alle Details ›</button>' : ''}</div>${rows.join('')}</section>`;
 }
 function tippsScreen() {
   const list = allTipsForBranche();
   return `<main class="page advisor-page">
     <div class="section-heading"><div><span class="eyebrow">Tipps aus der Praxis</span><h1>${escapeHtml(state.aktBranche || 'Tipps')}</h1><p>Hinweise zu Produkten, die in diesem Bereich besonders passen. Die Tipps wachsen mit der Erfahrung im Alltag.</p></div></div>
+    ${state.activeProfile === 'sales' ? Object.values(COMPETITOR_COMPANY_NOTICES).map(n => `<section class="advisor-card tipps-card"><h2>💶 Argument Versandkosten</h2><p>${escapeHtml(n.text)}</p><p><small>Stand ${escapeHtml(n.date)}, ohne Gewähr</small></p></section>`).join('') : ''}
     ${isKlinikBranche(state.aktBranche) ? '<section class="advisor-card tipps-card"><h2>🏥 Immer fragen: Wer ist aktuell als Gebäudereiniger im Haus tätig?</h2><p>Die Antwort im Kundengespräch, in der Kaltakquise oder im Testprotokoll eintragen – sie wird im CRM-Eintrag gespeichert.</p></section>' : ''}
     ${list.length ? list.map(({p, t}) => {
       const links = (t.verweise || []).map(id => PRODUCTS.find(x => x.id === id)).filter(Boolean).map(x => `<button type="button" class="tip-link" data-product="${x.id}">→ ${escapeHtml(x.name)}</button>`).join('');
@@ -7703,9 +7711,17 @@ const COMPETITOR_NOTICES = {
   'bode-bacillol-zero': { source:'BODE/HARTMANN', date:'11/2026', type:'food', text: COMPETITOR_NOTICE_FOOD },
   'bode-bacillol-tissues': { source:'BODE/HARTMANN', date:'11/2026', type:'dose', text:'Wirksamkeitsangaben aktualisiert: für alle relevanten Zielorganismen 5 Min. Einwirkzeit bei hoher Belastung und nur bei Verwendung von zwei übereinandergelegten Tüchern.' }
 };
+// Firmenweite Hinweise zu Wettbewerbern (Außendienst-Info, ohne Gewähr) – gelten für alle Produkte der Firma.
+const COMPETITOR_COMPANY_NOTICES = {
+  schuelke: { date:'12/2026', text:'Schülke berechnet aktuell pauschal 35 € Versandkosten pro Bestellung – unabhängig vom Bestellwert, egal ob für 5 € oder 5.000 € bestellt wird.' }
+};
+function competitorCompanyNoticeHtml(companyId) {
+  const n = COMPETITOR_COMPANY_NOTICES[companyId];
+  return n ? `<div class="cmp-notice cmp-notice-info"><strong>💶 Tipp: Versandkosten ${escapeHtml(competitorCompany(companyId).short)} (Stand ${escapeHtml(n.date)}, ohne Gewähr)</strong><span>${escapeHtml(n.text)}</span></div>` : '';
+}
 function competitorNoticeHtml(c) {
   const n = COMPETITOR_NOTICES[c.key];
-  return n ? `<div class="cmp-notice"><strong>⚠ Hinweis von ${escapeHtml(n.source)} (${escapeHtml(n.date)})</strong><span>${escapeHtml(n.text)}</span></div>` : '';
+  return (n ? `<div class="cmp-notice"><strong>⚠ Hinweis von ${escapeHtml(n.source)} (${escapeHtml(n.date)})</strong><span>${escapeHtml(n.text)}</span></div>` : '');
 }
 const COMPETITOR_LEVEL_LABEL = { d:'Direktes Äquivalent', a:'Ähnliche Anwendung' };
 // Link zur Herstellerseite: direkte Produktseite (deutscher Webauftritt, sonst internationaler
@@ -7881,6 +7897,7 @@ function competitorDiff(p, c) {
   }
   const notice = COMPETITOR_NOTICES[c.key];
   if (notice && notice.type === 'food') lines.push({ cls: isHaccp(p) ? 'plus' : 'same', text: isHaccp(p) ? `${p.name} ist für den Lebensmittelbereich (HACCP) geeignet – beim Wettbewerber entfällt diese Auslobung` : 'Wettbewerber verliert die Auslobung für den Lebensmittelbereich (EN 13697, EN 1276, EN 1650)' });
+  if (COMPETITOR_COMPANY_NOTICES[c.company]) lines.push({ cls:'plus', text:`${competitorCompany(c.company).short}: pauschal 35 € Versandkosten je Bestellung – unabhängig vom Bestellwert (Stand ${COMPETITOR_COMPANY_NOTICES[c.company].date})` });
   if (notice && notice.type === 'dose') lines.push({ cls:'plus', text:'Wettbewerber: Wirksamkeit nur mit 5 Min. Einwirkzeit (hohe Belastung) und zwei Tüchern übereinander – höherer Tuchverbrauch und längere Wartezeit' });
   const sa = competitorSubstances(p.ingredients), sb = competitorSubstances(c.wirkstoff);
   if (sa.length && sb.length) {
